@@ -48,7 +48,12 @@ supabase/*
 !supabase/migrations
 !supabase/functions
 !supabase/config.toml
+!supabase/DATABASE.sql
 
 # Reportes de auditoría y de diseño: describen fallas abiertas y el repo es público
 .audit/
 .design/
+
+# Generados localmente (graphify y deno check)
+graphify-out/
+deno.lock

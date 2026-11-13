@@ -5,6 +5,7 @@ import { useCallback, useMemo } from "react";
 import { create } from "zustand";
 import { activeBranches, applyBranches, posBranches, warehouseOf } from "./branches";
 import { APP_NAME } from "./constants";
+import { pathMatches } from "./access";
 import { isBlocked } from "./membership";
 import {
   applyCatalogSettings,
@@ -79,7 +80,7 @@ type StockEntry = { variantKey: string; qty: number };
 type PaymentInput = Omit<Payment, "id" | "date">;
 
 /** Tablas que se recargan cuando cambian (por esta pestaña o por otro usuario en tiempo real). */
-type Table = "products" | "stock" | "movements" | "orders" | "customers" | "quotes" | "expenses" | "branches" | "settings";
+export type Table = "products" | "stock" | "movements" | "orders" | "customers" | "quotes" | "expenses" | "branches" | "settings";
 
 interface Actions {
   init: () => Promise<void>;
@@ -89,6 +90,8 @@ interface Actions {
   reset: () => Promise<void>;
   signOut: () => Promise<void>;
   reload: (tables: Table[]) => Promise<void>;
+  /** Carga las tablas que aún no están (o espera las que vienen en camino); las ya cargadas no se piden de nuevo. */
+  ensure: (tables: readonly Table[]) => Promise<void>;
 
   createOrder: (input: NewOrderInput) => Promise<Order>;
   addPayment: (orderId: string, payment: PaymentInput) => Promise<void>;
@@ -159,6 +162,8 @@ interface Session {
   kind: BusinessKind;
   /** Fila de `my_businesses()` del negocio activo: nombre, giro y estado, también para el personal pendiente. */
   active: OwnerBusiness | null;
+  /** Tablas ya cargadas: mientras falte una, su lista vacía significa "cargando", no "sin datos". */
+  loaded: Partial<Record<Table, true>>;
 }
 
 type Data = ErpData & Config;
@@ -201,6 +206,7 @@ const toBusiness = (r: Row): Business => ({
   name: r.name,
   kind: r.kind ?? "boutique",
   inviteCode: r.invite_code,
+  catalogToken: r.catalog_token,
   orderPrefix: r.order_prefix,
   quotePrefix: r.quote_prefix,
 });
@@ -231,6 +237,7 @@ const toProduct = (r: Row, cost = 0): Product => ({
   active: r.active,
   createdAt: r.created_at,
   wooId: opt(r.woo_id),
+  imageUrl: opt(r.image_url),
 });
 
 const productRow = (p: Partial<Product>): Row => {
@@ -352,11 +359,28 @@ const toExpense = (r: Row): Expense => ({
 const PAGE = 1000;
 const MOVEMENTS_LIMIT = 1000;
 
+/** Solo las columnas que leen los `to*` de arriba (sin business_id, created_by, user_id…). */
+const COLUMNS = {
+  products: "id, sku, name, brand, category, price, sizes, colors, min_stock, active, created_at, woo_id, image_url",
+  product_costs: "product_id, cost",
+  stock: "variant_key, branch, qty",
+  movements: "id, date, type, product_id, variant_key, branch, qty, ref, note",
+  orders:
+    "id, folio, date, channel, customer_id, customer_name, branch, items, subtotal, discount, shipping, total, payments, status, shipping_info, notes, quote_id, tier_id, seller, pickup",
+  order_costs: "order_id, costs",
+  customers: "id, name, business, phone, city, state, type, instagram, rfc, email, since, notes",
+  quotes:
+    "id, folio, date, valid_until, customer_id, customer_name, items, tier_id, subtotal_list, discount, subtotal, shipping, total, deposit_pct, status, notes, order_id",
+  expenses: "id, date, category, description, amount, branch, method",
+  branches: "id, name, short, address, pos, is_warehouse, active, sort",
+  businesses: "id, name, kind, invite_code, catalog_token, order_prefix, quote_prefix",
+};
+
 /** Supabase devuelve máximo 1000 filas por consulta; esto pagina hasta traer todas. */
-async function fetchAll(table: string, order: [column: string, ascending: boolean][]): Promise<Row[]> {
+async function fetchAll(table: keyof typeof COLUMNS, order: [column: string, ascending: boolean][]): Promise<Row[]> {
   const rows: Row[] = [];
   for (let from = 0; ; from += PAGE) {
-    let q = supabase().from(table).select("*");
+    let q = supabase().from(table).select(COLUMNS[table]);
     for (const [column, ascending] of order) q = q.order(column, { ascending });
     const data = must(await q.range(from, from + PAGE - 1));
     rows.push(...data);
@@ -390,7 +414,7 @@ const LOADERS: Record<Table, (businessId: string, owner: boolean) => Promise<Par
   },
   stock: async () => ({ stock: toStock(await fetchAll("stock", [["variant_key", true], ["branch", true]])) }),
   movements: async () => {
-    const res = await supabase().from("movements").select("*").order("date", { ascending: false }).limit(MOVEMENTS_LIMIT);
+    const res = await supabase().from("movements").select(COLUMNS.movements).order("date", { ascending: false }).limit(MOVEMENTS_LIMIT);
     return { movements: must(res).map(toMovement) };
   },
   orders: async (_, owner) => {
@@ -424,21 +448,44 @@ const LOADERS: Record<Table, (businessId: string, owner: boolean) => Promise<Par
   },
 };
 
-const ALL_TABLES = Object.keys(LOADERS) as Table[];
+export const ALL_TABLES = Object.keys(LOADERS) as Table[];
+/** Sucursales y configuración se leen antes del primer render (las aplican helpers que no son hooks). */
+const BASE_TABLES: Table[] = ["branches", "settings"];
+const NO_TABLES: Table[] = [];
+
+/** Tablas que cada pantalla de boutique necesita para pintarse; la primera ruta que coincide gana. El resto se precarga después. */
+const ROUTE_TABLES: [href: string, tables: Table[]][] = [
+  ["/pedidos/nuevo", ["products", "stock", "customers"]],
+  ["/pedidos", ["orders", "customers"]],
+  ["/pos", ["orders", "products", "stock", "customers"]],
+  ["/inventario", ["products", "stock", "movements", "orders"]],
+  ["/mayoreo/nueva", ["customers", "products", "stock", "quotes"]],
+  ["/mayoreo/solicitudes", ["products", "quotes", "stock"]],
+  ["/mayoreo", ["customers", "orders", "products", "quotes", "stock"]],
+  ["/clientes", ["customers", "orders", "quotes"]],
+  ["/finanzas", ["expenses", "orders"]],
+  ["/reportes", ["customers", "orders", "products"]],
+  ["/", ["expenses", "orders", "products", "quotes", "stock"]],
+];
+
+/** Tablas que la ruta necesita antes de mostrarse (siempre el mismo arreglo, sirve de dependencia de efectos). */
+export const tablesFor = (kind: BusinessKind, pathname: string): Table[] =>
+  (kind === "boutique" && ROUTE_TABLES.find(([href]) => pathMatches(href, pathname))?.[1]) || NO_TABLES;
 
 async function loadBusiness(businessId: string) {
-  return toBusiness(must(await supabase().from("businesses").select("*").eq("id", businessId).single()));
+  return toBusiness(must(await supabase().from("businesses").select(COLUMNS.businesses).eq("id", businessId).single()));
 }
 
 const upsert = <T extends { id: string }>(list: T[], item: T) =>
   list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item];
 
-const emptySession = (): Pick<Session, "team" | "membership" | "kind" | "active" | "live"> => ({
+const emptySession = (): Pick<Session, "team" | "membership" | "kind" | "active" | "live" | "loaded"> => ({
   team: [],
   membership: null,
   kind: "boutique",
   active: null,
   live: false,
+  loaded: {},
 });
 const EMPTY: ErpData = { products: [], stock: {}, movements: [], orders: [], customers: [], quotes: [], expenses: [] };
 
@@ -462,6 +509,10 @@ function goToLogin() {
   window.location.assign("/login");
 }
 const pending = new Map<Table, ReturnType<typeof setTimeout>>();
+/** Cargas de `ensure` en camino, para no pedir dos veces la misma tabla. */
+const inflight = new Map<Table, Promise<void>>();
+/** Sube en cada `reset`: una carga del negocio anterior que llega tarde se descarta. */
+let generation = 0;
 
 const LOGOS_BUCKET = "logos";
 const LOGO_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
@@ -535,11 +586,11 @@ export const useErp = create<ErpState>()((set, get) => {
       const sb = supabase();
       const { data: auth } = await sb.auth.getUser();
       if (!auth.user) return goToLogin();
-      const row = must(await sb.from("profiles").select("*").eq("id", auth.user.id).single()) as Row;
+      const row = must(await sb.from("profiles").select("id, name, email, created_at, active_business_id").eq("id", auth.user.id).single()) as Row;
       const activeId: string | null = row.active_business_id ?? null;
       const [member, mine] = activeId
         ? await Promise.all([
-            sb.from("business_members").select("*").eq("user_id", auth.user.id).eq("business_id", activeId).maybeSingle(),
+            sb.from("business_members").select("business_id, role, branch").eq("user_id", auth.user.id).eq("business_id", activeId).maybeSingle(),
             sb.rpc("my_businesses"),
           ])
         : [null, null];
@@ -559,12 +610,19 @@ export const useErp = create<ErpState>()((set, get) => {
         return;
       }
       const owner = profile.role === "dueno";
+      // Las tablas de la pantalla actual arrancan junto con las básicas; el shell espera estas mismas cargas (o las reintenta).
+      void get().ensure(tablesFor(kind, window.location.pathname)).catch(() => {});
       // Las tablas de boutique y su canal solo se cargan en ese giro.
       const [business, ...parts] = await Promise.all([
         owner || kind === "boutique" ? loadBusiness(profile.businessId) : null,
-        ...(kind === "boutique" ? ALL_TABLES.map((t) => LOADERS[t](profile.businessId!, owner)) : []),
+        ...(kind === "boutique" ? BASE_TABLES.map((t) => LOADERS[t](profile.businessId!, owner)) : []),
       ]);
-      set({ ...Object.assign({}, ...parts), business, status: "ready" });
+      set((s) => ({
+        ...Object.assign({}, ...parts),
+        business,
+        status: "ready",
+        loaded: kind === "boutique" ? { ...s.loaded, branches: true, settings: true } : s.loaded,
+      }));
       subscribe();
     } catch (e) {
       set({ status: "error", error: errorMessage(e) });
@@ -592,6 +650,8 @@ export const useErp = create<ErpState>()((set, get) => {
       channel = undefined;
       for (const t of pending.values()) clearTimeout(t);
       pending.clear();
+      inflight.clear();
+      generation++;
       // la configuración de módulo del negocio anterior no debe filtrarse al siguiente
       applyBranches([]);
       applyCatalogSettings(catalogFrom(undefined));
@@ -609,8 +669,35 @@ export const useErp = create<ErpState>()((set, get) => {
 
     reload: async (tables) => {
       const id = businessId();
+      const gen = generation;
+      // Una carga inicial en camino trae datos de antes del cambio: se espera y luego se vuelve a leer.
+      await Promise.all(tables.map((t) => inflight.get(t)?.catch(() => {})));
       const parts = await Promise.all(tables.map((t) => LOADERS[t](id, get().role === "dueno")));
-      set(Object.assign({}, ...parts));
+      if (gen !== generation) return;
+      set((s) => ({ ...Object.assign({}, ...parts), loaded: { ...s.loaded, ...Object.fromEntries(tables.map((t) => [t, true])) } }));
+    },
+
+    ensure: async (tables) => {
+      if (get().kind !== "boutique" || tables.every((t) => get().loaded[t])) return;
+      const id = businessId();
+      const owner = get().role === "dueno";
+      const gen = generation;
+      await Promise.all(
+        tables.map((t) => {
+          if (get().loaded[t]) return;
+          let p = inflight.get(t);
+          if (!p) {
+            const load = LOADERS[t](id, owner).then((part) => {
+              if (gen === generation) set((s) => ({ ...part, loaded: { ...s.loaded, [t]: true } }));
+            });
+            p = load.finally(() => {
+              if (inflight.get(t) === p) inflight.delete(t);
+            });
+            inflight.set(t, p);
+          }
+          return p;
+        }),
+      );
     },
 
     createOrder: async (input) => {
@@ -717,7 +804,8 @@ export const useErp = create<ErpState>()((set, get) => {
 
     loadTeam: async () => {
       const rows = must(
-        await supabase().from("business_members").select("*, profiles(name, email)").order("created_at", { ascending: true }),
+        // RLS también deja ver las membresías propias en otros negocios: sin el filtro, quien tiene dos negocios sale dos veces.
+        await supabase().from("business_members").select("user_id, business_id, role, branch, created_at, profiles(name, email)").eq("business_id", businessId()).order("created_at", { ascending: true }),
       ) as Row[];
       set({ team: rows.map(toMember) });
     },

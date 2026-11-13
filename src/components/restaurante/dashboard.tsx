@@ -3,7 +3,9 @@
 import { ChefHat, ClipboardList, Receipt, Timer, Utensils } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
+import { CountUp } from "@/components/count-up";
 import { KpiCard, PageHeader, SectionTitle, ShareBar } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { mxn, mxnCents, num } from "@/lib/format";
@@ -24,6 +26,9 @@ export function RestoDashboard() {
   const name = useErp((s) => s.profile?.name)?.trim().split(/\s+/)[0];
   const business = useBusinessName();
   const s = useMemo(() => dayStats(live.orders, live.tables, new Date(now)), [live.orders, live.tables, now]);
+  const revealKpis = useReveal<HTMLDivElement>(80);
+  const revealLive = useReveal<HTMLDivElement>(240);
+  const revealCharts = useReveal<HTMLDivElement>(400);
 
   const hours = Object.keys(s.byHour).map(Number);
   const [h0, h1] = hours.length ? [Math.min(...hours), Math.max(...hours)] : [0, -1];
@@ -53,27 +58,33 @@ export function RestoDashboard() {
       />
       <LiveGate live={live}>
         <div className="grid gap-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiCard accent label="Ventas de hoy" value={mxn(s.sales)} icon={Receipt} hint="pagos confirmados" />
-            <KpiCard label="Pedidos cobrados" value={num(s.paidCount)} icon={ClipboardList} hint={`ticket promedio ${mxnCents(s.ticket)}`} />
-            <KpiCard label="Mesas ocupadas" value={`${s.occupied} de ${s.activeTables}`} icon={Utensils} />
-            <KpiCard label="Tiempo de preparación" value={s.prepAvg === null ? "—" : `${s.prepAvg.toFixed(1)} min`} icon={Timer} hint="promedio de hoy" />
+          <div className="rise-stagger grid grid-cols-2 gap-3 lg:grid-cols-4" {...revealKpis}>
+            <KpiCard accent label="Ventas de hoy" value={<CountUp value={s.sales} format={mxn} delay={80} />} icon={Receipt} hint="pagos confirmados" />
+            <KpiCard label="Pedidos cobrados" value={<CountUp value={s.paidCount} format={num} delay={150} />} icon={ClipboardList} hint={`ticket promedio ${mxnCents(s.ticket)}`} />
+            <KpiCard label="Mesas ocupadas" value={<><CountUp value={s.occupied} format={num} delay={220} /> de {s.activeTables}</>} icon={Utensils} />
+            <KpiCard
+              label="Tiempo de preparación"
+              // CountUp redondea a enteros: cuenta décimas de minuto.
+              value={s.prepAvg === null ? "—" : <CountUp value={Math.round(s.prepAvg * 10)} format={(n) => `${(n / 10).toFixed(1)} min`} delay={290} />}
+              icon={Timer}
+              hint="promedio de hoy"
+            />
           </div>
 
-          <Card className="gap-3 p-4">
+          <Card className="rise-in gap-3 p-4" {...revealLive}>
             <SectionTitle>Pedidos en curso · en tiempo real</SectionTitle>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
               {tiles.map((t) => (
                 <div key={t.label} className="rounded-xl bg-muted/50 p-3">
                   <div className="text-xs text-muted-foreground">{t.label}</div>
-                  <div className="text-2xl font-semibold tabular">{t.n}</div>
+                  <div className="text-2xl font-semibold tabular"><CountUp value={t.n} format={num} delay={240} /></div>
                   <div className="text-xs text-muted-foreground">{t.hint}</div>
                 </div>
               ))}
             </div>
           </Card>
 
-          <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+          <div className="rise-stagger grid gap-4 lg:grid-cols-[2fr_1fr]" {...revealCharts}>
             <Card className="gap-3 p-4">
               <SectionTitle>Ventas por hora hoy</SectionTitle>
               {hours.length === 0 ? (

@@ -1,11 +1,14 @@
 "use client";
 
 import { Ban, Check, Landmark, LogOut, MoreHorizontal, RotateCcw, Search, Store, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { CountUp } from "@/components/count-up";
 import { EmptyState, PageHeader } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -15,11 +18,15 @@ import { SuiteLockup } from "@/components/ui/suite-lockup";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { KIND_LABEL } from "@/lib/constants";
-import { fDate, mxn } from "@/lib/format";
+import { fDate, mxn, num } from "@/lib/format";
 import { STATE_LABELS, daysLeft } from "@/lib/membership";
 import { supabase } from "@/lib/supabase/client";
 import type { BusinessKind, MembershipState } from "@/lib/types";
-import { ActionDialog, SettingsDialog, type Action, type AdminBusiness, type PlatformSettings } from "./_components/dialogs";
+import type { Action, AdminBusiness, PlatformSettings } from "./_components/dialogs";
+
+// Diálogos solo del administrador de plataforma: se descargan al abrirlos
+const ActionDialog = dynamic(() => import("./_components/dialogs").then((m) => m.ActionDialog));
+const SettingsDialog = dynamic(() => import("./_components/dialogs").then((m) => m.SettingsDialog));
 
 const STATES = Object.keys(STATE_LABELS) as MembershipState[];
 
@@ -98,6 +105,9 @@ export default function AdminPage() {
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- se busca descartar el estado en memoria
     window.location.assign("/login");
   };
+  const revealCounts = useReveal<HTMLDivElement>(80);
+  const revealFilters = useReveal<HTMLDivElement>(240);
+  const revealTable = useReveal<HTMLDivElement>(400);
 
   return (
     <div className="min-h-screen">
@@ -129,15 +139,15 @@ export default function AdminPage() {
           }
         />
 
-        <div className="mb-4 flex flex-wrap gap-2">
-          {STATES.map((s) => (
+        <div className="rise-stagger mb-4 flex flex-wrap gap-2" {...revealCounts}>
+          {STATES.map((s, i) => (
             <Badge key={s} variant={BADGE[s]}>
-              {STATE_LABELS[s]}: {counts[s]}
+              {STATE_LABELS[s]}: <CountUp value={counts[s]} format={num} delay={80 + Math.min(i, 11) * 70} />
             </Badge>
           ))}
         </div>
 
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+        <div className="rise-in mb-4 flex flex-col gap-2 sm:flex-row" {...revealFilters}>
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input className="pl-8" placeholder="Buscar por negocio o correo" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -170,38 +180,38 @@ export default function AdminPage() {
           </Select>
         </div>
 
-        <Card className="overflow-hidden p-0">
+        <Card className="rise-in overflow-hidden p-0" {...revealTable}>
           {rows === null ? (
             <p className="p-8 text-center text-sm text-muted-foreground">Cargando…</p>
           ) : shown.length === 0 ? (
             <EmptyState icon={Search} title="Sin resultados" />
           ) : (
-            <Table>
+            <Table className="min-w-[84rem] table-fixed">
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-4">Negocio</TableHead>
-                  <TableHead>Giro</TableHead>
-                  <TableHead>Dueño</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead>Vence</TableHead>
-                  <TableHead className="text-right">Usuarios</TableHead>
-                  <TableHead className="text-right">Pedidos 30 d</TableHead>
-                  <TableHead>Alta</TableHead>
-                  <TableHead className="sticky right-0 bg-background" />
+                  <TableHead className="w-48">Giro</TableHead>
+                  <TableHead className="w-56">Dueño</TableHead>
+                  <TableHead className="w-36">Estado</TableHead>
+                  <TableHead className="w-28">Vence</TableHead>
+                  <TableHead className="w-20 text-right">Usuarios</TableHead>
+                  <TableHead className="w-28 text-right">Pedidos 30 d</TableHead>
+                  <TableHead className="w-28">Alta</TableHead>
+                  <TableHead className="sticky right-0 w-60 bg-background" />
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody animateKey={`${kind}|${filter}`}>
                 {shown.map((b) => {
                   // Solicitud de alta: la prueba aún no corre, empieza al aceptarla.
                   const request = b.state === "revision" || b.state === "rechazada";
                   const due = request ? null : (b.paid_until ?? b.trial_ends_at);
                   return (
                     <TableRow key={b.id}>
-                      <TableCell className="pl-4 font-medium">{b.name}</TableCell>
+                      <TableCell className="truncate pl-4 font-medium">{b.name}</TableCell>
                       <TableCell className="whitespace-nowrap">{KIND_LABEL[b.kind]}</TableCell>
-                      <TableCell className="whitespace-nowrap">
+                      <TableCell className="truncate">
                         {b.owner_name}
-                        <div className="text-xs text-muted-foreground">{b.owner_email}</div>
+                        <div className="truncate text-xs text-muted-foreground">{b.owner_email}</div>
                       </TableCell>
                       <TableCell>
                         <Badge variant={BADGE[b.state]} className="whitespace-nowrap">
@@ -267,15 +277,17 @@ export default function AdminPage() {
           }}
         />
       )}
-      <ActionDialog
-        target={target}
-        settings={settings}
-        onClose={() => setTarget(null)}
-        onDone={() => {
-          setTarget(null);
-          void load();
-        }}
-      />
+      {target && (
+        <ActionDialog
+          target={target}
+          settings={settings}
+          onClose={() => setTarget(null)}
+          onDone={() => {
+            setTarget(null);
+            void load();
+          }}
+        />
+      )}
     </div>
   );
 }

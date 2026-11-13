@@ -15,7 +15,7 @@ import {
   type CatalogSettings,
   type SalesSettings,
 } from "@/lib/settings";
-import { errorMessage, useErp } from "@/lib/store";
+import { ALL_TABLES, errorMessage, useErp } from "@/lib/store";
 import type { Branch, LineItem, Membership, Product, Profile, Quote } from "@/lib/types";
 import {
   applyWholesaleSettings,
@@ -522,6 +522,11 @@ function signIn(patch: Partial<Profile> = {}) {
 }
 
 const state = () => useErp.getState();
+/** Sesión iniciada con todas las tablas cargadas (lo que antes hacía init solo). */
+const loadAll = async () => {
+  await state().init();
+  await state().ensure(ALL_TABLES);
+};
 
 /* ------------------------------------------------------------------ */
 /* Aislamiento entre pruebas                                            */
@@ -532,7 +537,8 @@ const assign = vi.fn();
 beforeEach(() => {
   fake.reset();
   assign.mockReset();
-  vi.stubGlobal("window", { location: { assign } });
+  // pantalla sin tablas propias: init solo carga las básicas (las demás las pide el shell con ensure)
+  vi.stubGlobal("window", { location: { assign, pathname: "/configuracion" } });
   // configuración de módulo vigente (variables de módulo que el store aplica al cargar y guardar)
   applyBranches([]);
   applyCatalogSettings(catalogFrom(undefined));
@@ -573,7 +579,7 @@ describe("init", () => {
 
   it("convierte las filas de Postgres a los tipos de la app", async () => {
     seedOwner();
-    await state().init();
+    await loadAll();
     const s = state();
 
     expect(s.products[0]).toEqual({
@@ -658,7 +664,7 @@ describe("init", () => {
 
   it("consulta perfil y negocio por id, y todas las tablas de datos", async () => {
     seedOwner();
-    await state().init();
+    await loadAll();
     const queried = new Set(fake.calls.filter((c) => c.kind === "table").map((c) => c.name));
     expect(queried).toEqual(new Set(["profiles", "business_members", "businesses", "products", "product_costs", "stock", "movements", "orders", "order_costs", "customers", "quotes", "expenses", "branches", "settings"]));
     expect(opArgs(tableCalls("profiles")[0], "eq")).toEqual(["id", "u-1"]);
@@ -667,7 +673,7 @@ describe("init", () => {
 
   it("ordena las consultas y limita el kardex a 1000 movimientos", async () => {
     seedOwner();
-    await state().init();
+    await loadAll();
     const orders = (table: string) => tableCalls(table)[0].ops.filter((o) => o.method === "order").map((o) => o.args);
     expect(orders("products")).toEqual([["created_at", { ascending: true }], ["id", { ascending: true }]]);
     expect(orders("orders")).toEqual([["date", { ascending: true }], ["id", { ascending: true }]]);
@@ -687,7 +693,7 @@ describe("init", () => {
   it("pagina de 1000 en 1000 para traer todas las filas", async () => {
     seedOwner();
     fake.tables.products = Array.from({ length: 1005 }, (_, i) => productRow({ id: `p-${i}`, sku: `SKU-${i}` }));
-    await state().init();
+    await loadAll();
 
     expect(state().products).toHaveLength(1005);
     const pages = tableCalls("products").map((c) => opArgs(c, "range"));
@@ -747,7 +753,7 @@ describe("init", () => {
 
   it("switchBusiness activa el negocio, reinicia el store y el canal realtime y vuelve a cargar", async () => {
     seedOwner();
-    await state().init();
+    await loadAll();
     const first = fake.channels[0];
     expect(state().products).toHaveLength(1);
 
@@ -770,7 +776,7 @@ describe("init", () => {
 
   it("switchBusiness propaga el error y no toca el store", async () => {
     seedOwner();
-    await state().init();
+    await loadAll();
     fake.on("rpc.set_active_business", () => fail("Negocio no encontrado"));
     await expect(state().switchBusiness("x")).rejects.toThrow("Negocio no encontrado");
     expect(state().products).toHaveLength(1);
@@ -816,7 +822,7 @@ describe("init", () => {
   it("un vendedor no consulta ni escucha los costos y los ve en 0", async () => {
     seedOwner();
     fake.tables.business_members = [memberRow({ role: "vendedor", branch: "br-1" })];
-    await state().init();
+    await loadAll();
 
     const queried = new Set(fake.calls.map((c) => c.name));
     expect(queried).not.toContain("product_costs");
@@ -832,7 +838,7 @@ describe("init", () => {
     fake.tables.products = [productRow(), productRow({ id: "p-2", sku: "FAL-01" })];
     fake.tables.orders = [orderRow(), orderRow({ id: "o-2", items: [{ ...ITEM_ROW, variantKey: "otra" }] }), orderRow({ id: "o-3" })];
     fake.tables.order_costs = [{ order_id: "o-1", costs: { "p-1|Rojo|S": "120" } }, { order_id: "o-2", costs: {} }];
-    await state().init();
+    await loadAll();
 
     expect(state().products.map((p) => p.cost)).toEqual([120.5, 0]);
     expect(state().orders.map((o) => o.items[0].unitCost)).toEqual([120, 0, 0]);
@@ -859,13 +865,13 @@ describe("init", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it("si falla una tabla deja el estado en error y no se suscribe", async () => {
+  it("si falla una tabla, ensure rechaza con el mensaje y no la marca cargada", async () => {
     seedOwner();
     fake.on("orders.select", () => fail("permission denied for table orders"));
     await state().init();
-    expect(state().status).toBe("error");
-    expect(state().error).toBe("permission denied for table orders");
-    expect(fake.channels).toHaveLength(0);
+    // las tablas de cada pantalla llegan con ensure: el shell muestra el error si falla
+    await expect(state().ensure(["orders"])).rejects.toThrow("permission denied for table orders");
+    expect(state().loaded.orders).toBeUndefined();
   });
 
   it("guarda la membresía", async () => {
@@ -992,7 +998,7 @@ describe("reload y tiempo real", () => {
 
   it("si la recarga por evento falla no lanza ni cambia el estado", async () => {
     seedOwner();
-    await state().init();
+    await loadAll();
     const listener = fake.channels[0].listeners.find((l) => l.filter.table === "orders");
     if (!listener) throw new Error("sin listener de orders");
     fake.on("orders.select", () => fail("sin red"));
@@ -1351,13 +1357,16 @@ describe("negocio y equipo", () => {
     expect(state().business?.inviteCode).toBe("ABCD2345");
   });
 
-  it("loadTeam lee las membresías con sus perfiles, ordenadas por antigüedad", async () => {
+  it("loadTeam lee las membresías del negocio activo con sus perfiles, ordenadas por antigüedad", async () => {
     fake.tables.business_members = [
       memberRow({ profiles: { name: "Ana Dueña", email: "ana@boutique.mx" } }),
       memberRow({ user_id: "u-2", role: "vendedor", branch: "br-2", profiles: { name: "Beto", email: null } }),
+      // La misma dueña en su otro negocio: RLS se la deja ver, pero no es de este equipo.
+      memberRow({ business_id: "b-2", profiles: { name: "Ana Dueña", email: "ana@boutique.mx" } }),
     ];
     await state().loadTeam();
     const [call] = tableCalls("business_members");
+    expect(opArgs(call, "eq")).toEqual(["business_id", BUSINESS_ID]);
     expect(opArgs(call, "order")).toEqual(["created_at", { ascending: true }]);
     expect(state().team.map((m) => [m.id, m.name, m.role, m.branch])).toEqual([
       ["u-1", "Ana Dueña", "dueno", null],

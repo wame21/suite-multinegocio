@@ -19,7 +19,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between print:hidden">
+    <div className="rise-in mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between print:hidden">
       <div>
         <h1 className="font-display text-3xl leading-[1.05] font-bold tracking-tight md:text-[2.6rem]">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
@@ -201,7 +201,7 @@ export function ShareBar({
         <span className="shrink-0 font-medium tabular">{value}</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full" style={{ width: `${Math.max(1, share * 100)}%`, background: color }} />
+        <div className="share-fill h-full rounded-full" style={{ width: `${Math.max(1, share * 100)}%`, background: color }} />
       </div>
       {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
     </div>

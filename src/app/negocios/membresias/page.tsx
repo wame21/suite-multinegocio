@@ -4,6 +4,7 @@ import { AlertTriangle, Loader2 } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatClabe } from "@/lib/clabe";
@@ -32,6 +33,7 @@ export default function NegociosMembresiasPage() {
       .rpc("my_memberships")
       .then(({ data, error }) => (error ? toast.error(error.message) : setM(data as Memberships)));
   }, []);
+  const reveal = useReveal<HTMLDivElement>(80);
 
   if (!m) return <Loader2 className="mx-auto mt-24 animate-spin text-muted-foreground" />;
   const trials = m.businesses.filter((b) => b.state === "prueba" && (daysLeft(b.trialEndsAt) ?? Infinity) <= TRIAL_NOTICE_DAYS);
@@ -39,7 +41,7 @@ export default function NegociosMembresiasPage() {
   return (
     <>
       <PageHeader title="Membresías" description={`Cada negocio paga su mensualidad: ${mxn(m.priceMonthly)} al mes, alta única de ${mxn(m.priceSetup)}.`} />
-      <div className="grid gap-4">
+      <div className="rise-stagger grid gap-4" {...reveal}>
         {trials.map((b) => (
           <div key={b.id} role="status" className="flex items-start gap-3 rounded-xl bg-warning/12 px-4 py-3 text-sm ring-1 ring-warning/30">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />

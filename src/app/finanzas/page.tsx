@@ -4,8 +4,10 @@ import { Banknote, Receipt, Scale, Trash2, TrendingUp, Wallet } from "lucide-rea
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { FinanceBars } from "@/components/charts";
+import { FinanceBars } from "@/components/charts-lazy";
+import { CountUp } from "@/components/count-up";
 import { change, Delta, KpiCard, PageHeader, PeriodSelect, SectionTitle, ShareBar } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -74,6 +76,10 @@ function FinanzasBoutique() {
     { label: "Comisiones bancarias y pasarelas", cur: -p.fees, prev: -pp.fees, kind: "neg", indent: true },
     { label: "Utilidad operativa", cur: p.operatingProfit, prev: pp.operatingProfit, kind: "total" },
   ];
+  const revealKpis = useReveal<HTMLDivElement>(80);
+  const revealResults = useReveal<HTMLDivElement>(240);
+  const revealBreakdown = useReveal<HTMLDivElement>(400);
+  const revealExpenses = useReveal<HTMLDivElement>(560);
 
   return (
     <>
@@ -88,37 +94,37 @@ function FinanzasBoutique() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Ingresos" value={mxn(p.revenue)} delta={change(p.revenue, pp.revenue)} icon={TrendingUp} />
-        <KpiCard label="Utilidad bruta" value={mxn(p.grossProfit)} hint={<span>margen bruto <b className="text-foreground">{pct(p.grossMargin)}</b></span>} icon={Banknote} />
-        <KpiCard label="Gastos operativos" value={mxn(p.opex + p.fees)} delta={change(p.opex + p.fees, pp.opex + pp.fees)} invertDelta icon={Receipt} />
+      <div className="rise-stagger grid grid-cols-2 gap-3 lg:grid-cols-4" {...revealKpis}>
+        <KpiCard label="Ingresos" value={<CountUp value={p.revenue} format={mxn} delay={80} />} delta={change(p.revenue, pp.revenue)} icon={TrendingUp} />
+        <KpiCard label="Utilidad bruta" value={<CountUp value={p.grossProfit} format={mxn} delay={150} />} hint={<span>margen bruto <b className="text-foreground">{pct(p.grossMargin)}</b></span>} icon={Banknote} />
+        <KpiCard label="Gastos operativos" value={<CountUp value={p.opex + p.fees} format={mxn} delay={220} />} delta={change(p.opex + p.fees, pp.opex + pp.fees)} invertDelta icon={Receipt} />
         <KpiCard
           label="Utilidad operativa"
-          value={mxn(p.operatingProfit)}
+          value={<CountUp value={p.operatingProfit} format={mxn} delay={290} />}
           hint={<span>margen operativo <b className="text-foreground">{pct(p.operatingMargin)}</b></span>}
           icon={Wallet}
           accent
         />
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1.25fr_1fr]">
+      <div className="rise-stagger mt-4 grid gap-4 xl:grid-cols-[1.25fr_1fr]" {...revealResults}>
         <Card className="gap-0 pb-0">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm">Estado de resultados · {PERIOD_LABEL[period]}</CardTitle>
             <CardDescription>Comparado contra el periodo anterior equivalente.</CardDescription>
           </CardHeader>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
+            <table className="w-full min-w-[520px] table-fixed text-sm">
               <thead>
                 <tr className="border-y bg-muted/40 text-xs text-muted-foreground">
                   <th className="px-4 py-2 text-left font-medium">Concepto</th>
-                  <th className="py-2 text-right font-medium">Actual</th>
-                  <th className="py-2 text-right font-medium">% ingresos</th>
-                  <th className="py-2 text-right font-medium">Anterior</th>
-                  <th className="px-4 py-2 text-right font-medium">Var.</th>
+                  <th className="w-20 py-2 text-right font-medium">Actual</th>
+                  <th className="w-20 py-2 text-right font-medium">% ingresos</th>
+                  <th className="w-20 py-2 text-right font-medium">Anterior</th>
+                  <th className="w-28 px-4 py-2 text-right font-medium">Var.</th>
                 </tr>
               </thead>
-              <tbody>
+              <TableBody animateKey={period}>
                 {lines.map((l) => (
                   <tr
                     key={l.label}
@@ -131,7 +137,7 @@ function FinanzasBoutique() {
                     <td className="px-4 py-2 text-right">{l.prev !== 0 && <Delta value={change(Math.abs(l.cur), Math.abs(l.prev))} invert={l.kind === "neg"} />}</td>
                   </tr>
                 ))}
-              </tbody>
+              </TableBody>
             </table>
           </div>
           <div className="flex items-center justify-between border-t px-4 py-3 text-sm">
@@ -160,11 +166,11 @@ function FinanzasBoutique() {
             <CardContent className="flex flex-col gap-3">
               <p className="text-sm text-muted-foreground">
                 Para cubrir renta, nómina y servicios ({mxn(d.be.fixedMonthly)}/mes) necesitas vender al menos{" "}
-                <b className="text-foreground">{mxn(d.be.breakEven)}</b> al mes.
+                <b className="text-foreground"><CountUp value={d.be.breakEven} format={mxn} delay={310} /></b> al mes.
               </p>
               <Progress value={Math.min(100, beProgress * 100)} className="h-2" />
               <div className="flex justify-between gap-3 text-xs">
-                <span className="text-muted-foreground">Este mes llevas {mxn(d.monthRevenue)}</span>
+                <span className="text-muted-foreground">Este mes llevas <CountUp value={d.monthRevenue} format={mxn} delay={310} /></span>
                 <span className={cn("font-medium", beProgress >= 1 ? "text-success" : "text-warning")}>
                   {beProgress >= 1 ? `Cubierto · ${pct(beProgress - 1, 0)} arriba` : `${pct(beProgress, 0)} del objetivo`}
                 </span>
@@ -174,7 +180,7 @@ function FinanzasBoutique() {
         </div>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="rise-stagger mt-4 grid gap-4 lg:grid-cols-3" {...revealBreakdown}>
         <Card>
           <CardHeader>
             <SectionTitle>¿En qué se va el dinero?</SectionTitle>
@@ -186,7 +192,7 @@ function FinanzasBoutique() {
                 <ShareBar
                   key={x.c}
                   label={EXPENSE_LABEL[x.c]}
-                  value={mxn(x.v)}
+                  value={<CountUp value={x.v} format={mxn} delay={400} />}
                   share={p.opex ? x.v / p.opex : 0}
                   color="var(--ch-tienda)"
                   sub={`${pct(p.revenue ? x.v / p.revenue : 0)} de tus ingresos`}
@@ -201,15 +207,15 @@ function FinanzasBoutique() {
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {d.cash.map(([m, v]) => (
-              <ShareBar key={m} label={PAYMENT_LABEL[m]} value={mxn(v)} share={cashTotal ? v / cashTotal : 0} color="var(--ch-web)" />
+              <ShareBar key={m} label={PAYMENT_LABEL[m]} value={<CountUp value={v} format={mxn} delay={470} />} share={cashTotal ? v / cashTotal : 0} color="var(--ch-web)" />
             ))}
-            <p className="text-xs text-muted-foreground">Total cobrado: {mxn(cashTotal)} · incluye anticipos de apartados.</p>
+            <p className="text-xs text-muted-foreground">Total cobrado: <CountUp value={cashTotal} format={mxn} delay={470} /> · incluye anticipos de apartados.</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <SectionTitle>Cuentas por cobrar · {mxn(arTotal)}</SectionTitle>
+            <SectionTitle>Cuentas por cobrar · <CountUp value={arTotal} format={mxn} delay={540} /></SectionTitle>
           </CardHeader>
           <CardContent className="flex flex-col divide-y">
             {d.ar.slice(0, 7).map((o) => (
@@ -228,29 +234,29 @@ function FinanzasBoutique() {
         </Card>
       </div>
 
-      <Card className="mt-4 gap-0 py-0">
+      <Card className="rise-in mt-4 gap-0 py-0" {...revealExpenses}>
         <CardHeader className="border-b py-4">
           <SectionTitle action={<span className="text-xs text-muted-foreground">{d.list.length} registros</span>}>Gastos del periodo</SectionTitle>
         </CardHeader>
-        <Table>
+        <Table className="min-w-[58rem] table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-4">Fecha</TableHead>
+              <TableHead className="w-28 pl-4">Fecha</TableHead>
               <TableHead>Concepto</TableHead>
-              <TableHead>Categoría</TableHead>
-              <TableHead>Sucursal</TableHead>
-              <TableHead>Método</TableHead>
-              <TableHead className="text-right">Monto</TableHead>
-              <TableHead className="w-10 pr-4" />
+              <TableHead className="w-48">Categoría</TableHead>
+              <TableHead className="w-36">Sucursal</TableHead>
+              <TableHead className="w-40">Método</TableHead>
+              <TableHead className="w-28 text-right">Monto</TableHead>
+              <TableHead className="w-12 pr-4" />
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody animateKey={period}>
             {d.list.map((e) => (
               <TableRow key={e.id}>
                 <TableCell className="pl-4 text-muted-foreground">{fDate(e.date)}</TableCell>
-                <TableCell className="font-medium">{e.description}</TableCell>
+                <TableCell className="truncate font-medium">{e.description}</TableCell>
                 <TableCell className="text-muted-foreground">{EXPENSE_LABEL[e.category]}</TableCell>
-                <TableCell className="text-muted-foreground">{e.branch ? branchName(e.branch) : "General"}</TableCell>
+                <TableCell className="truncate text-muted-foreground">{e.branch ? branchName(e.branch) : "General"}</TableCell>
                 <TableCell className="text-muted-foreground">{PAYMENT_LABEL[e.method]}</TableCell>
                 <TableCell className="text-right font-medium tabular">{mxn(e.amount)}</TableCell>
                 <TableCell className="pr-4">

@@ -25,6 +25,8 @@ export interface Business {
   name: string;
   kind: BusinessKind;
   inviteCode: string;
+  /** Token del catálogo público (`/c/{token}`); solo lo regenera el dueño. */
+  catalogToken?: string;
   orderPrefix: string;
   quotePrefix: string;
 }
@@ -51,6 +53,8 @@ export interface Product {
   active: boolean;
   createdAt: string;
   wooId?: number;
+  /** Foto del catálogo (URL pública de Storage); sin foto el producto no aparece en el catálogo. */
+  imageUrl?: string;
 }
 
 /** Stock keyed by variant key (`productId|color|size`) then by branch; a missing branch counts as 0. */

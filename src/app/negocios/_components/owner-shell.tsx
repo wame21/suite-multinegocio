@@ -1,13 +1,11 @@
 "use client";
 
-import { BarChart3, CreditCard, Home, LogOut, Plus, Wallet } from "lucide-react";
+import { BarChart3, CreditCard, Home, Plus, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { AdminLink, ShellFrame, ThemeToggle } from "@/components/app-shell";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ShellFrame, SidebarAccount } from "@/components/app-shell";
 import { SuiteLockup } from "@/components/ui/suite-lockup";
 import { homeFor } from "@/lib/access";
 import { KIND_LABEL } from "@/lib/constants";
@@ -106,27 +104,10 @@ function OwnerSidebar({ onNavigate }: { onNavigate?: () => void }) {
           </Link>
         </div>
       </nav>
+      <div className="mt-auto">
+        <SidebarAccount name={name || "Mi cuenta"} detail="Dueño · tus negocios" />
+      </div>
     </div>
-  );
-}
-
-function OwnerMenu({ name }: { name: string }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="h-9 gap-2 pl-1.5">
-          <span className="grid size-6 place-items-center rounded-full bg-gold text-[11px] font-semibold text-gold-foreground">
-            {name.charAt(0).toUpperCase()}
-          </span>
-          <span className="hidden text-xs font-medium sm:block">{name}</span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuItem onClick={() => void useErp.getState().signOut()}>
-          <LogOut /> Cerrar sesión
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 
@@ -178,13 +159,6 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       <ShellFrame
         sidebar={(onNavigate) => <OwnerSidebar onNavigate={onNavigate} />}
         brand={<SuiteLockup />}
-        actions={
-          <>
-            <AdminLink />
-            <ThemeToggle />
-            <OwnerMenu name={name || "Mi cuenta"} />
-          </>
-        }
       >
         {children}
       </ShellFrame>

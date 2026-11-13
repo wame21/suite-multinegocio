@@ -2,11 +2,14 @@
 
 import { Lightbulb } from "lucide-react";
 import { useMemo, useState } from "react";
-import { SimpleBars } from "@/components/charts";
+import { SimpleBars } from "@/components/charts-lazy";
+import { CountUp } from "@/components/count-up";
 import { ChannelDot, PageHeader, PeriodSelect, SectionTitle, ShareBar } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { TableBody } from "@/components/ui/table";
 import { CHANNEL_LABEL } from "@/lib/constants";
 import { mxn, num, pct } from "@/lib/format";
 import { byChannel, inRange, isSale, orderCost, orderNet, periodRange, productStats, type Period } from "@/lib/metrics";
@@ -142,6 +145,10 @@ function ReportesBoutique() {
     ...posList.filter((b) => !d.stores.some((s) => s.id === b.id)).map((b) => ({ id: b.id, revenue: 0, tickets: 0 })),
   ].sort((a, b) => b.revenue - a.revenue);
   const storeTotal = stores.reduce((a, s) => a + s.revenue, 0);
+  const revealInsights = useReveal<HTMLDivElement>(80);
+  const revealChannels = useReveal<HTMLDivElement>(240);
+  const revealProducts = useReveal<HTMLDivElement>(400);
+  const revealMore = useReveal<HTMLDivElement>(560);
 
   return (
     <>
@@ -151,7 +158,7 @@ function ReportesBoutique() {
         actions={<PeriodSelect value={period} onChange={setPeriod} options={["7d", "mes", "mes_pasado", "90d"]} />}
       />
 
-      <Card className="mb-4 bg-gradient-to-br from-gold/10 to-transparent ring-gold/30">
+      <Card className="rise-in mb-4 bg-gradient-to-br from-gold/10 to-transparent ring-gold/30" {...revealInsights}>
         <CardContent className="flex flex-col gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <Lightbulb className="size-4 text-gold" /> Lo que dicen tus números
@@ -167,28 +174,28 @@ function ReportesBoutique() {
         </CardContent>
       </Card>
 
-      <Card className="gap-0 pb-0">
+      <Card className="rise-in gap-0 pb-0" {...revealChannels}>
         <CardHeader className="pb-3">
           <CardTitle className="text-sm">Rentabilidad por canal de venta</CardTitle>
         </CardHeader>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[50rem] table-fixed text-sm">
             <thead>
               <tr className="border-y bg-muted/40 text-xs text-muted-foreground">
                 <th className="px-4 py-2 text-left font-medium">Canal</th>
-                <th className="py-2 text-right font-medium">Ventas</th>
-                <th className="py-2 text-right font-medium">% del total</th>
-                <th className="py-2 text-right font-medium">Pedidos</th>
-                <th className="py-2 text-right font-medium">Ticket prom.</th>
-                <th className="py-2 text-right font-medium">Piezas</th>
-                <th className="py-2 text-right font-medium">Utilidad bruta</th>
-                <th className="px-4 py-2 text-right font-medium">Margen</th>
+                <th className="w-28 py-2 text-right font-medium">Ventas</th>
+                <th className="w-20 py-2 text-right font-medium">% del total</th>
+                <th className="w-20 py-2 text-right font-medium">Pedidos</th>
+                <th className="w-24 py-2 text-right font-medium">Ticket prom.</th>
+                <th className="w-20 py-2 text-right font-medium">Piezas</th>
+                <th className="w-28 py-2 text-right font-medium">Utilidad bruta</th>
+                <th className="w-24 px-4 py-2 text-right font-medium">Margen</th>
               </tr>
             </thead>
-            <tbody>
+            <TableBody animateKey={period}>
               {d.channels.map((c) => (
                 <tr key={c.channel} className="border-b last:border-0">
-                  <td className="px-4 py-2.5">
+                  <td className="truncate px-4 py-2.5">
                     <span className="inline-flex items-center gap-2 font-medium">
                       <ChannelDot channel={c.channel} /> {CHANNEL_LABEL[c.channel]}
                     </span>
@@ -202,35 +209,35 @@ function ReportesBoutique() {
                   <td className="px-4 py-2.5 text-right tabular">{pct(c.margin)}</td>
                 </tr>
               ))}
-            </tbody>
+            </TableBody>
           </table>
         </div>
       </Card>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1.4fr_1fr]">
+      <div className="rise-stagger mt-4 grid gap-4 xl:grid-cols-[1.4fr_1fr]" {...revealProducts}>
         <Card className="gap-0 pb-0">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm">Rentabilidad por producto (clasificación ABC)</CardTitle>
             <CardDescription>A = los modelos que generan el 80% de tu utilidad. Nunca deben faltar.</CardDescription>
           </CardHeader>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
+            <table className="w-full min-w-[35rem] table-fixed text-sm">
               <thead>
                 <tr className="border-y bg-muted/40 text-xs text-muted-foreground">
                   <th className="px-4 py-2 text-left font-medium">Producto</th>
-                  <th className="py-2 text-right font-medium">Piezas</th>
-                  <th className="py-2 text-right font-medium">Ventas</th>
-                  <th className="py-2 text-right font-medium">Utilidad</th>
-                  <th className="py-2 text-right font-medium">Margen</th>
-                  <th className="px-4 py-2 text-right font-medium">Clase</th>
+                  <th className="w-16 py-2 text-right font-medium">Piezas</th>
+                  <th className="w-24 py-2 text-right font-medium">Ventas</th>
+                  <th className="w-24 py-2 text-right font-medium">Utilidad</th>
+                  <th className="w-16 py-2 text-right font-medium">Margen</th>
+                  <th className="w-20 px-4 py-2 text-right font-medium">Clase</th>
                 </tr>
               </thead>
-              <tbody>
+              <TableBody animateKey={period}>
                 {d.abc.map((x) => (
                   <tr key={x.product!.id} className="border-b last:border-0">
-                    <td className="px-4 py-2">
-                      <div className="font-medium">{x.product!.name}</div>
-                      <div className="text-xs text-muted-foreground">{pct(x.profit / (d.totalProfit || 1))} de la utilidad</div>
+                    <td className="truncate px-4 py-2">
+                      <div className="truncate font-medium">{x.product!.name}</div>
+                      <div className="truncate text-xs text-muted-foreground">{pct(x.profit / (d.totalProfit || 1))} de la utilidad</div>
                     </td>
                     <td className="py-2 text-right tabular">{num(x.units)}</td>
                     <td className="py-2 text-right tabular">{mxn(x.revenue)}</td>
@@ -251,7 +258,7 @@ function ReportesBoutique() {
                     </td>
                   </tr>
                 ))}
-              </tbody>
+              </TableBody>
             </table>
           </div>
         </Card>
@@ -292,7 +299,7 @@ function ReportesBoutique() {
         </Card>
       </div>
 
-      <div className={cn("mt-4 grid gap-4", wholesaleOn ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+      <div className={cn("rise-stagger mt-4 grid gap-4", wholesaleOn ? "lg:grid-cols-3" : "lg:grid-cols-2")} {...revealMore}>
         <Card>
           <CardHeader>
             <SectionTitle>Venta promedio por día de la semana</SectionTitle>
@@ -312,7 +319,7 @@ function ReportesBoutique() {
               <ShareBar
                 key={s.id}
                 label={branchName(s.id)}
-                value={mxn(s.revenue)}
+                value={<CountUp value={s.revenue} format={mxn} delay={630} />}
                 share={storeTotal ? s.revenue / storeTotal : 0}
                 color="var(--ch-tienda)"
                 sub={`${num(s.tickets)} tickets · ticket promedio ${mxn(s.revenue / (s.tickets || 1))}`}

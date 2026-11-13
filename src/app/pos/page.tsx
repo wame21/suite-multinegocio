@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CustomerSelect } from "@/components/customer-picker";
 import { ColorSwatch, PageHeader } from "@/components/erp";
+import { FilterChips } from "@/components/filter-chips";
+import { useReveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -44,6 +46,10 @@ export default function PosPage() {
   const branch = current?.id ?? "";
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<Category | "all">("all");
+  // Al cambiar de categoría la cuadrícula se vuelve a montar y sus tarjetas entran escalonadas; al cargar no (ya entra la página).
+  const [firstCat] = useState(cat);
+  const [catChanged, setCatChanged] = useState(false);
+  if (!catChanged && cat !== firstCat) setCatChanged(true);
   const [picking, setPicking] = useState<Product | null>(null);
   const [cart, setCart] = useState<LineItem[]>([]);
   const [customer, setCustomer] = useState<Customer | undefined>();
@@ -124,6 +130,7 @@ export default function PosPage() {
   }, [orders, branch]);
 
   const branchLabel = current?.name;
+  const reveal = useReveal<HTMLDivElement>(80);
 
   if (!current) {
     return (
@@ -178,27 +185,19 @@ export default function PosPage() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
+      <div className="rise-stagger grid gap-4 lg:grid-cols-[1fr_380px]" {...reveal}>
         <div className="flex min-w-0 flex-col gap-3">
           <div className="relative">
             <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar prenda o SKU…" className="h-11 bg-card pl-9 text-base" />
           </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            {(["all", ...categories] as const).map((c) => (
-              <button
-                key={c}
-                onClick={() => setCat(c)}
-                className={cn(
-                  "shrink-0 rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors",
-                  cat === c ? "border-foreground bg-foreground text-background" : "bg-card hover:bg-muted",
-                )}
-              >
-                {c === "all" ? "Todo" : c}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          <FilterChips
+            className="flex-nowrap overflow-x-auto pb-1 [&>button]:shrink-0 [&>button[aria-pressed=false]]:bg-card"
+            value={cat}
+            onChange={setCat}
+            options={(["all", ...categories] as const).map((c) => ({ value: c, label: c === "all" ? "Todo" : c }))}
+          />
+          <div key={cat} className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4", catChanged && "rise-stagger [--rise-base:0ms]")}>
             {list.map((p) => {
               const avail = productStock(p, stock, branch);
               return (

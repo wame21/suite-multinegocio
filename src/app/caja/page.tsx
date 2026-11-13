@@ -3,9 +3,11 @@
 import { Check, Landmark, X } from "lucide-react";
 import { useState } from "react";
 import { EmptyState, PageHeader } from "@/components/erp";
+import { FilterChips } from "@/components/filter-chips";
 import { useNow, useRestaurantLive } from "@/components/restaurante/live";
 import { agoLabel, groupByStatus, METHOD_NAME, minutesSince } from "@/components/restaurante/orders";
 import { LiveGate, OrderLines, StatusPill, tableLabel, tableNames } from "@/components/restaurante/ui";
+import { useReveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,6 +22,8 @@ export default function CajaPage() {
   const [tab, setTab] = useState<Tab>("cobrar");
   const [selected, setSelected] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const revealTabs = useReveal<HTMLDivElement>(80);
+  const revealBoard = useReveal<HTMLDivElement>(240);
 
   const from = new Date(now).setHours(0, 0, 0, 0);
   const g = groupByStatus(live.orders);
@@ -43,14 +47,15 @@ export default function CajaPage() {
     <>
       <PageHeader title="Caja" description="Confirma el pago y el pedido pasa a cocina." />
       <LiveGate live={live}>
-        <div className="mb-4 flex flex-wrap gap-2">
-          {TABS.map(([key, label]) => (
-            <Button key={key} variant={tab === key ? "default" : "outline"} size="sm" onClick={() => { setTab(key); setSelected(null); setConfirmCancel(false); }}>
-              {label} · {lists[key].length}
-            </Button>
-          ))}
+        <div className="rise-in mb-4" {...revealTabs}>
+          <FilterChips
+            value={tab}
+            onChange={(key) => { setTab(key); setSelected(null); setConfirmCancel(false); }}
+            options={TABS.map(([value, label]) => ({ value, label: `${label} · ${lists[value].length}` }))}
+          />
         </div>
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_1fr]">
+        {/* Solo entran las dos columnas: los pedidos que llegan en vivo son nietos y no se animan. */}
+        <div className="rise-stagger grid gap-4 lg:grid-cols-[minmax(0,24rem)_1fr]" {...revealBoard}>
           <div className="grid content-start gap-2">
             {list.length === 0 && (
               <Card>

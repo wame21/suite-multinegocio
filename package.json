@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:flows": "node scripts/db-flows.mjs",
-    "db:demo": "node scripts/demo-seed.mjs"
+    "db:demo": "node scripts/demo-seed.mjs",
+    "db:sql": "sh scripts/database-sql.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -4,6 +4,7 @@ import { Banknote, CreditCard, Landmark, Minus, Plus, ShoppingBag } from "lucide
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { FilterChips } from "@/components/filter-chips";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -75,7 +76,7 @@ function Flow({ token, menu, saved }: { token: string; menu: TableMenu; saved: S
   const [note, setNote] = useState("");
 
   useEffect(() => writeSaved(token, { name, cart, tracking }), [token, name, cart, tracking]);
-  useEffect(() => window.scrollTo(0, 0), [view.v]);
+  useEffect(() => { window.scrollTo(0, 0); }, [view.v]);
 
   const total = cartTotal(cart);
   const go = (v: View["v"]) => setView({ v } as View);
@@ -222,12 +223,14 @@ function MenuList({ menu, top, foot, onPick }: { menu: TableMenu; top: ReactNode
   return (
     <Screen top={top} foot={foot}>
       <Input type="search" aria-label="Buscar en el menú" placeholder="Buscar en el menú" className="h-11" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Categorías">
-        {menu.categories.map((c) => (
-          <Button key={c.id} type="button" aria-pressed={!query && c.id === catId} variant={!query && c.id === catId ? "default" : "outline"} className="h-11 rounded-full px-4" onClick={() => { setQ(""); setCatId(c.id); }}>
-            {c.name}
-          </Button>
-        ))}
+      <div role="group" aria-label="Categorías">
+        {/* Con búsqueda activa ninguna categoría queda marcada. */}
+        <FilterChips
+          className="gap-2 [&>button]:h-11 [&>button]:px-4 [&>button]:text-sm"
+          value={query ? "" : (catId ?? "")}
+          onChange={(id) => { setQ(""); setCatId(id); }}
+          options={menu.categories.map((c) => ({ value: c.id, label: c.name }))}
+        />
       </div>
       <h2 className="text-lg font-semibold">{query ? "Resultados" : cat?.name}</h2>
       {items.length === 0 ? (
