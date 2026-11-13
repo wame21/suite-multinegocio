@@ -6,6 +6,7 @@ import { PageHeader, SectionTitle } from "@/components/erp";
 import { useNow, useRestaurantLive } from "@/components/restaurante/live";
 import { agoLabel, isOpen, minutesSince, stageSince, tableState, type TableState } from "@/components/restaurante/orders";
 import { LiveGate, tableLabel, tableNames } from "@/components/restaurante/ui";
+import { useReveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { mxnCents } from "@/lib/format";
@@ -24,6 +25,7 @@ export default function MesasEnVivoPage() {
   const live = useRestaurantLive();
   const isOwner = useIsOwner();
   const now = useNow();
+  const reveal = useReveal<HTMLDivElement>(80);
   const names = tableNames(live.tables);
   const open = live.orders.filter(isOpen);
 
@@ -50,7 +52,8 @@ export default function MesasEnVivoPage() {
         )}
       />
       <LiveGate live={live}>
-        <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+        {/* Solo entran las dos columnas: mesas y tareas que cambian en vivo son nietos y no se animan. */}
+        <div className="rise-stagger grid gap-4 lg:grid-cols-[1fr_22rem]" {...reveal}>
           <div className="grid content-start gap-5">
             <div className="flex flex-wrap gap-2 text-xs">
               {Object.values(STATE).map((s) => (

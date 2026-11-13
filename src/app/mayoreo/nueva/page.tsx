@@ -7,6 +7,7 @@ import { Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CustomerSelect } from "@/components/customer-picker";
 import { PageHeader } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { ItemsBuilder } from "@/components/product-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -148,6 +149,8 @@ function QuoteBuilder({ warehouse }: { warehouse: Branch }) {
     toast.success(status === "borrador" ? `Borrador ${q.folio} guardado` : `Cotización ${q.folio} lista para enviar`);
     router.push(`/mayoreo/${q.id}`);
   };
+  const revealMain = useReveal<HTMLDivElement>(80);
+  const revealSide = useReveal<HTMLDivElement>(150);
 
   return (
     <>
@@ -164,7 +167,7 @@ function QuoteBuilder({ warehouse }: { warehouse: Branch }) {
       />
 
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="rise-stagger flex min-w-0 flex-col gap-4" {...revealMain}>
           <Card>
             <CardHeader>
               <CardTitle className="text-sm">Cliente mayorista</CardTitle>
@@ -226,7 +229,7 @@ function QuoteBuilder({ warehouse }: { warehouse: Branch }) {
           </Card>
         </div>
 
-        <div className="flex flex-col gap-4 xl:sticky xl:top-20 xl:self-start">
+        <div className="rise-stagger flex flex-col gap-4 xl:sticky xl:top-20 xl:self-start" {...revealSide}>
           <Card className="bg-gradient-to-br from-gold/10 to-transparent ring-gold/40">
             <CardContent className="flex flex-col gap-3">
               <div className="flex items-baseline justify-between">

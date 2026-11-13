@@ -79,23 +79,34 @@ async function fetchResto(from: string, to: string): Promise<RestoData> {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/** Datos del restaurante pagados en [from, to]; `null` mientras carga. `reload` los vuelve a pedir (p. ej. tras registrar un gasto). */
+/**
+ * Datos del restaurante pagados en [from, to]. `data` es `null` solo en la primera carga: al cambiar de rango se quedan
+ * los anteriores hasta que llegan los nuevos (o se quedan si fallan). `loading`: se piden los de un rango distinto al
+ * mostrado. `dataKey`: rango de los datos en pantalla (cambia cuando llegan, no al pedirlos). `reload` los vuelve a pedir
+ * (p. ej. tras registrar un gasto) sin cambiar `dataKey`.
+ */
 export function useRestoData(from: Date, to: Date) {
   const [version, setVersion] = useState(0);
-  const key = `${from.getTime()}|${to.getTime()}|${version}`;
-  const [loaded, setLoaded] = useState<{ key: string; data: RestoData } | null>(null);
+  const range = `${from.getTime()}|${to.getTime()}`;
+  const [loaded, setLoaded] = useState<{ range: string; data: RestoData } | null>(null);
+  const [failed, setFailed] = useState<string>();
+  // Un fallo vale solo para su rango: al pedir otro se olvida (si se vuelve a él, se vuelve a ver "cargando").
+  if (failed !== undefined && failed !== range) setFailed(undefined);
   useEffect(() => {
     let live = true;
-    const [a, b] = key.split("|").map((ms) => new Date(Number(ms)).toISOString());
+    const [a, b] = range.split("|").map((ms) => new Date(Number(ms)).toISOString());
     fetchResto(a, b)
-      .then((data) => live && setLoaded({ key, data }))
-      .catch((e) => live && toast.error(errorMessage(e)));
+      .then((data) => live && setLoaded({ range, data }))
+      .catch((e) => {
+        if (!live) return;
+        setFailed(range);
+        toast.error(errorMessage(e));
+      });
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [range, version]);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  // Al recargar con el mismo rango se conservan los datos anteriores; al cambiar de rango, no.
-  const data = loaded?.key.startsWith(`${from.getTime()}|${to.getTime()}|`) ? loaded.data : null;
-  return { data, reload };
+  const loading = !!loaded && loaded.range !== range && failed !== range;
+  return { data: loaded?.data ?? null, loading, dataKey: loaded?.range, reload };
 }

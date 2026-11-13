@@ -1,3 +1,3 @@
-/** Rutas que se abren sin sesión: el login y el menú del comensal (`/m` y todo lo que cuelga de `/m/`). */
+/** Rutas que se abren sin sesión: el login, el menú del comensal (`/m/…`) y el catálogo público (`/c/…`). */
 export const isPublicPath = (pathname: string) =>
-  pathname === "/login" || pathname === "/m" || pathname.startsWith("/m/");
+  pathname === "/login" || pathname === "/m" || pathname.startsWith("/m/") || pathname === "/c" || pathname.startsWith("/c/");

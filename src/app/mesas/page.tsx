@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState, PageHeader } from "@/components/erp";
+import { FilterChips } from "@/components/filter-chips";
 import { downloadQr, QrImage } from "@/components/restaurante/qr";
+import { useReveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,6 +27,8 @@ export default function MesasPage() {
   const [editing, setEditing] = useState<DiningTable | "new" | null>(null);
   const [regen, setRegen] = useState<DiningTable | null>(null);
   const [removing, setRemoving] = useState<DiningTable | null>(null);
+  const revealChips = useReveal<HTMLDivElement>(80);
+  const revealGrid = useReveal<HTMLDivElement>(240);
 
   const load = useCallback(() => listTables().then(setTables).catch((e) => toast.error(errorMessage(e))), []);
   useEffect(() => {
@@ -73,10 +77,8 @@ export default function MesasPage() {
           </>
         }
       />
-      <div className="mb-4 flex flex-wrap gap-2">
-        {chips.map(([key, label]) => (
-          <Button key={key} size="sm" variant={filter === key ? "default" : "outline"} onClick={() => setFilter(key)}>{label}</Button>
-        ))}
+      <div className="rise-in mb-4" {...revealChips}>
+        <FilterChips value={filter} onChange={setFilter} options={chips.map(([value, label]) => ({ value, label }))} />
       </div>
 
       {tables === null ? (
@@ -84,7 +86,7 @@ export default function MesasPage() {
       ) : shown.length === 0 ? (
         <Card><EmptyState icon={Plus} title="Sin mesas aquí">Agrega una mesa para generar su QR.</EmptyState></Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rise-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" {...revealGrid}>
           {shown.map((t) => (
             <Card key={t.id} className={cn("gap-3 p-4", !t.active && "opacity-60")}>
               <QrImage token={t.qrToken} label={`mesa ${t.name}`} className="w-full rounded-xl" />

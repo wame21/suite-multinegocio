@@ -4,18 +4,24 @@ import { Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useRestoData } from "@/app/finanzas/_components/use-resto-data";
 import { PageHeader, PeriodSelect, SectionTitle, ShareBar } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { mxn, num, pct } from "@/lib/format";
 import { periodRange, PERIOD_LABEL, type Period } from "@/lib/metrics";
 import { peakHours, prepTimes, salesByTable, SLOW_MINUTES, topItems } from "@/lib/metrics-restaurante";
+import { cn } from "@/lib/utils";
 
 const min = (n: number) => `${n.toFixed(1)} min`;
 const span = (w: { from: number; to: number } | null) => (w ? `de ${w.from} a ${w.to} h` : null);
 
 export function ReportesRestaurante() {
   const [period, setPeriod] = useState<Period>("mes");
-  const { cur } = useMemo(() => periodRange(period), [period]);
-  const { data } = useRestoData(cur.from, cur.to);
+  const ranges = useMemo(() => periodRange(period), [period]);
+  const { data, loading, dataKey } = useRestoData(ranges.cur.from, ranges.cur.to);
+  // Mientras llegan los del periodo nuevo se calcula con el periodo de los datos en pantalla, no con el recién elegido.
+  const [shown, setShown] = useState({ dataKey, ranges });
+  if (shown.dataKey !== dataKey) setShown({ dataKey, ranges });
+  const { cur } = shown.ranges;
 
   const d = useMemo(() => {
     if (!data) return null;
@@ -35,10 +41,20 @@ export function ReportesRestaurante() {
   const header = (
     <PageHeader
       title="Reportes"
-      description={`${PERIOD_LABEL[period]}${d ? ` · ${num(d.orders)} pedidos` : ""}.`}
-      actions={<PeriodSelect value={period} onChange={setPeriod} options={["7d", "mes", "mes_pasado", "90d"]} />}
+      description={`${PERIOD_LABEL[period]}${d && !loading ? ` · ${num(d.orders)} pedidos` : ""}.`}
+      actions={
+        <>
+          {loading && (
+            <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" /> Actualizando…
+            </span>
+          )}
+          <PeriodSelect value={period} onChange={setPeriod} options={["7d", "mes", "mes_pasado", "90d"]} />
+        </>
+      }
     />
   );
+  const reveal = useReveal<HTMLDivElement>(80);
   if (!d)
     return (
       <>
@@ -57,7 +73,12 @@ export function ReportesRestaurante() {
     <>
       {header}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Atenuado mientras llegan los datos del periodo nuevo: lo que se ve aún es del anterior. */}
+      <div
+        aria-busy={loading}
+        className={cn("rise-stagger grid gap-4 transition-opacity lg:grid-cols-2", loading && "opacity-60")}
+        {...reveal}
+      >
         <Card>
           <CardHeader>
             <SectionTitle>Más vendidos</SectionTitle>

@@ -4,8 +4,11 @@ import { Boxes, FileText, Handshake, MessageCircle, Percent, Plus, TrendingUp } 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { SimpleBars } from "@/components/charts";
+import { SolicitudesBell } from "@/components/catalogo/solicitudes-bell";
+import { SimpleBars } from "@/components/charts-lazy";
+import { CountUp } from "@/components/count-up";
 import { change, KpiCard, PageHeader, PeriodSelect, QuoteStatusBadge, ShareBar } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,9 +37,10 @@ function Analisis() {
   const buyers = useMemo(() => wholesaleBuyers(customers, orders, periodRange(period).cur), [customers, orders, period]);
   const monthly = useMemo(() => wholesaleMonthly(orders), [orders]);
   const top = buyers.filter((b) => b.revenue > 0).slice(0, 10);
+  const reveal = useReveal<HTMLDivElement>(80);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="rise-stagger flex flex-col gap-4" {...reveal}>
       <div className="flex justify-end">
         <PeriodSelect value={period} onChange={setPeriod} />
       </div>
@@ -81,19 +85,19 @@ function Analisis() {
           <CardTitle className="text-sm">Control de mayoristas</CardTitle>
           <CardDescription>Compras del periodo elegido; el saldo por cobrar es el total abierto del cliente.</CardDescription>
         </CardHeader>
-        <Table className="min-w-[760px]">
+        <Table className="min-w-[54rem] table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead className="pl-4">Cliente</TableHead>
-              <TableHead>Tipo</TableHead>
-              <TableHead className="text-right">Compras</TableHead>
-              <TableHead className="text-right">Pedidos</TableHead>
-              <TableHead>Última compra</TableHead>
-              <TableHead className="text-right">Saldo</TableHead>
-              <TableHead className="pr-4" />
+              <TableHead className="w-28">Tipo</TableHead>
+              <TableHead className="w-28 text-right">Compras</TableHead>
+              <TableHead className="w-20 text-right">Pedidos</TableHead>
+              <TableHead className="w-36">Última compra</TableHead>
+              <TableHead className="w-28 text-right">Saldo</TableHead>
+              <TableHead className="w-36 pr-4" />
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody animateKey={period}>
             {buyers.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="py-6 text-center text-muted-foreground">
@@ -107,11 +111,11 @@ function Analisis() {
               );
               return (
                 <TableRow key={c.id}>
-                  <TableCell className="pl-4">
+                  <TableCell className="truncate pl-4">
                     <Link href={`/clientes?c=${c.id}`} className="font-medium hover:underline">
                       {c.business ?? c.name}
                     </Link>
-                    {c.business && <div className="text-xs text-muted-foreground">{c.name}</div>}
+                    {c.business && <div className="truncate text-xs text-muted-foreground">{c.name}</div>}
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className="border-gold/40 text-gold">
@@ -176,6 +180,8 @@ function Mayoreo() {
 
   const sorted = [...quotes].sort((a, b) => b.date.localeCompare(a.date));
   const showcase = products.filter((p) => p.active).slice(0, 8);
+  const revealKpis = useReveal<HTMLDivElement>(80);
+  const revealTabs = useReveal<HTMLDivElement>(240);
 
   return (
     <>
@@ -183,28 +189,31 @@ function Mayoreo() {
         title="Mayoreo y cotizaciones"
         description="Adiós al Excel: cotiza con la corrida de tallas, aplica el precio por volumen automáticamente y convierte en pedido con un clic."
         actions={
-          <Button asChild className="h-9">
-            <Link href="/mayoreo/nueva">
-              <Plus /> Nueva cotización
-            </Link>
-          </Button>
+          <>
+            <SolicitudesBell />
+            <Button asChild className="h-9">
+              <Link href="/mayoreo/nueva">
+                <Plus /> Nueva cotización
+              </Link>
+            </Button>
+          </>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="rise-stagger grid grid-cols-2 gap-3 lg:grid-cols-4" {...revealKpis}>
         <KpiCard
           label="Venta mayoreo del mes"
-          value={mxn(stats.sales.revenue)}
+          value={<CountUp value={stats.sales.revenue} format={mxn} delay={80} />}
           delta={change(stats.sales.revenue, stats.salesPrev.revenue)}
           icon={TrendingUp}
           accent
         />
-        <KpiCard label="Cotizado este mes" value={mxn(stats.quoted)} hint={<span>{stats.quotedN} cotizaciones</span>} icon={FileText} />
-        <KpiCard label="Tasa de cierre" value={pct(stats.closeRate, 0)} hint="cotizaciones que se vuelven pedido" icon={Handshake} />
-        <KpiCard label="Mayoristas activos" value={`${stats.activeBuyers} / ${stats.wholesaleCustomers}`} hint="compraron en 60 días" icon={Boxes} />
+        <KpiCard label="Cotizado este mes" value={<CountUp value={stats.quoted} format={mxn} delay={150} />} hint={<span>{stats.quotedN} cotizaciones</span>} icon={FileText} />
+        <KpiCard label="Tasa de cierre" value={<CountUp value={stats.closeRate * 100} format={(n) => pct(n / 100, 0)} delay={220} />} hint="cotizaciones que se vuelven pedido" icon={Handshake} />
+        <KpiCard label="Mayoristas activos" value={<><CountUp value={stats.activeBuyers} format={num} delay={290} /> / {stats.wholesaleCustomers}</>} hint="compraron en 60 días" icon={Boxes} />
       </div>
 
-      <Tabs value={tab} onValueChange={setTab} className="mt-4">
+      <Tabs value={tab} onValueChange={setTab} className="rise-in mt-4" {...revealTabs}>
         <TabsList>
           <TabsTrigger value="cotizaciones">Cotizaciones</TabsTrigger>
           <TabsTrigger value="analisis">Análisis</TabsTrigger>
@@ -258,7 +267,7 @@ function Mayoreo() {
         </TabsContent>
 
         <TabsContent value="esquema" className="flex flex-col gap-4">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rise-stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {tiers.map((t) => (
               <Card key={t.id} className="gap-1 px-4 py-4">
                 <div className="flex items-center justify-between">
@@ -283,23 +292,23 @@ function Mayoreo() {
               </CardDescription>
             </CardHeader>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-sm">
+              <table className="w-full min-w-[720px] table-fixed text-sm">
                 <thead>
                   <tr className="border-y bg-muted/40 text-left text-xs text-muted-foreground">
                     <th className="px-4 py-2 font-medium">Producto</th>
                     {tiers.map((t) => (
-                      <th key={t.id} className="py-2 pr-4 text-right font-medium">
+                      <th key={t.id} className="w-32 py-2 pr-4 text-right font-medium">
                         {t.name}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody>
+                <TableBody>
                   {showcase.map((p) => (
                     <tr key={p.id} className="border-b last:border-0">
                       <td className="px-4 py-2.5">
-                        <div className="font-medium">{p.name}</div>
-                        {owner && <div className="text-xs text-muted-foreground">Costo {mxn(p.cost)}</div>}
+                        <div className="truncate font-medium">{p.name}</div>
+                        {owner && <div className="truncate text-xs text-muted-foreground">Costo {mxn(p.cost)}</div>}
                       </td>
                       {tiers.map((t) => {
                         const price = tierPrice(p.price, t);
@@ -312,7 +321,7 @@ function Mayoreo() {
                       })}
                     </tr>
                   ))}
-                </tbody>
+                </TableBody>
               </table>
             </div>
           </Card>
@@ -329,7 +338,7 @@ function Mayoreo() {
             </Card>
           )}
 
-          <div className="grid gap-3 lg:grid-cols-3">
+          <div className="rise-stagger grid gap-3 lg:grid-cols-3">
             {packages.map((pkg) => (
               <Card key={pkg.id} className="gap-2 px-4 py-4">
                 <div className="flex items-center justify-between">

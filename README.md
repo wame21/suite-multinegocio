@@ -19,7 +19,11 @@ Requisitos: Node 22+, [pnpm](https://pnpm.io) y una cuenta de [Supabase](https:/
    ```bash
    pnpm exec supabase functions deploy invite-lookup --no-verify-jwt
    pnpm exec supabase functions deploy table-order --no-verify-jwt
+   pnpm exec supabase functions deploy catalogo-solicitud --no-verify-jwt
+   pnpm exec supabase functions deploy catalogo-pdf --no-verify-jwt
    ```
+
+   `catalogo-solicitud` recibe los carritos del catálogo público y `catalogo-pdf` genera los PDF del catálogo; sus secretos y el cron del PDF están en [Catálogo de boutique](#catálogo-de-boutique).
 4. **Variables de entorno:** copia `.env.example` a `.env.local` y llena los valores.
 
    | Variable | Qué es |
@@ -34,6 +38,54 @@ Requisitos: Node 22+, [pnpm](https://pnpm.io) y una cuenta de [Supabase](https:/
    pnpm install
    pnpm dev            # http://localhost:3000
    ```
+
+## Catálogo de boutique
+
+La migración `20261105000100_catalogo.sql` agrega el catálogo en PDF y el catálogo público con carrito. Crea los buckets `productos` (fotos, público) y `catalogos` (PDF, privado) y activa las extensiones `pg_cron`, `pg_net` y Vault. Hay dos pasos manuales, porque sus valores no van en el repositorio:
+
+1. **Turnstile en la función `catalogo-solicitud`.** Verifica el captcha en el servidor con el secreto `TURNSTILE_SECRET`.
+
+   ```bash
+   pnpm exec supabase secrets set TURNSTILE_SECRET=<secreto-del-widget>       # remoto
+   ```
+
+   En local, sin cuenta de Cloudflare, usa las llaves de prueba: secreto `1x0000000000000000000000000000000AA` (siempre aprueba; `2x0000000000000000000000000000000AA` siempre rechaza) y, en el navegador, la llave del sitio `1x00000000000000000000AA` (token de prueba: `XXXX.DUMMY.TOKEN.XXXX`). Pásalo al servir la función con `pnpm exec supabase functions serve --env-file <archivo>`; una función nueva solo aparece en el runtime local al arrancarlo (`supabase stop && supabase start`, o `functions serve`).
+
+2. **Cron del PDF (cada 10 minutos).** El job `catalogo-pdf` hace `POST {"mode":"cron"}` a la Edge Function `catalogo-pdf` con `Authorization: Bearer <secreto>`. La URL y el secreto se leen de Vault; créalos una vez por proyecto, desde el *SQL Editor* (o `psql` en local), con un secreto aleatorio propio:
+
+   ```sql
+   select vault.create_secret('https://<ref>.supabase.co/functions/v1/catalogo-pdf', 'catalog_cron_url');
+   select vault.create_secret('<secreto-aleatorio>', 'catalog_cron_secret');
+   -- local: la URL es http://kong:8000/functions/v1/catalogo-pdf (el cron corre dentro del contenedor de la base)
+   ```
+
+   Sin estos dos secretos el job avisa con un `warning` y no hace nada.
+
+3. **Función `catalogo-pdf` (PDF de menudeo y mayoreo).** Genera `catalogos/{negocio}/{menudeo|mayoreo}.pdf` con `pdf-lib` y guarda su fila en `catalogs`. Tiene dos entradas, ambas con `verify_jwt = false` porque ella misma comprueba la autenticación:
+   - **Cron:** `POST {"mode":"cron"}` con `Authorization: Bearer <CATALOG_CRON_SECRET>`. El secreto debe ser **el mismo** que `catalog_cron_secret` de Vault (paso 2), de al menos 16 caracteres; sin él el modo cron responde 401. Recorre las boutique activas y regenera solo el PDF cuya huella cambió (`catalog_fingerprint` + el enlace del QR, así que regenerar el link también regenera el PDF).
+   - **Usuario:** `POST {"kind":"menudeo"|"mayoreo"}` con el JWT de un dueño o encargado (botón *Catálogo* de Inventario). El negocio sale del JWT, no del cuerpo; devuelve una URL firmada de 60 s.
+
+   Secretos de la función (nunca en archivos rastreados por git):
+
+   | Variable | Para qué |
+   |---|---|
+   | `CATALOG_CRON_SECRET` | Bearer que acepta el modo cron; igual al `catalog_cron_secret` de Vault |
+   | `SITE_URL` | Dirección pública de la app (`https://tu-dominio.com`, sin ruta): arma el link y el QR de la portada (`{SITE_URL}/c/{token}`). Sin ella el PDF sale sin QR |
+
+   ```bash
+   # producción
+   openssl rand -hex 32                      # genera el secreto; úsalo aquí y en Vault
+   pnpm exec supabase secrets set CATALOG_CRON_SECRET=<secreto> SITE_URL=https://<tu-dominio>
+   ```
+
+   En local, ponlos en `supabase/functions/.env` (lo ignora git por el patrón `.env*`):
+
+   ```bash
+   CATALOG_CRON_SECRET=<el mismo valor que catalog_cron_secret en el Vault local>
+   SITE_URL=http://localhost:3000
+   ```
+
+   y sírvela con `pnpm exec supabase functions serve --env-file supabase/functions/.env`. En local el runtime solo ve una función nueva al reiniciar (`supabase stop && supabase start`) o con `functions serve`. El PDF se limita a 300 productos y 35 MB de fotos; lo que sobre se omite y queda en el log de la función.
 
 ## Alta del primer negocio
 

@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SuiteLockup } from "@/components/ui/suite-lockup";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Turnstile, TURNSTILE_SITE_KEY } from "@/components/turnstile";
 import { routeAfterLogin } from "@/lib/access";
 import { KIND_LABEL } from "@/lib/constants";
 import { passwordError } from "@/lib/password";
@@ -41,7 +40,6 @@ function translate(message: string, mode: Mode) {
       ? "No pudimos crear tu cuenta. Revisa el código de invitación."
       : "No pudimos crear tu cuenta. Revisa los datos e intenta de nuevo.";
   }
-  if (/captcha/i.test(message)) return "No pudimos verificar que eres una persona; intenta de nuevo";
   if (/rate limit|security purposes/i.test(message)) return "Demasiados intentos; espera un momento e inténtalo de nuevo";
   // Cualquier otro texto de Auth puede traer detalles internos: no se muestra.
   return "No se pudo completar la solicitud, intenta de nuevo";
@@ -75,9 +73,6 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  // Token de Turnstile (un solo uso): `run` vuelve a dibujar el widget tras cada intento.
-  const [captcha, setCaptcha] = useState<string | null>(null);
-  const [run, setRun] = useState(0);
 
   const code = form.inviteCode;
   const codeReady = code.length === CODE_LENGTH;
@@ -111,20 +106,16 @@ export default function LoginPage() {
     setNotice("");
     const email = form.email.trim().toLowerCase();
     const name = form.name.trim();
-    const captchaToken = captcha ?? undefined;
     const { data, error } =
       mode === "entrar"
-        ? await supabase().auth.signInWithPassword({ email, password: form.password, options: { captchaToken } })
+        ? await supabase().auth.signInWithPassword({ email, password: form.password })
         : await supabase().auth.signUp({
             email,
             password: form.password,
             options: {
-              captchaToken,
               data: mode === "crear" ? { name } : { name, invite_code: code },
             },
           });
-    setCaptcha(null);
-    setRun((n) => n + 1);
     if (error) {
       setError(translate(error.message, mode));
       setBusy(false);
@@ -278,14 +269,13 @@ export default function LoginPage() {
                     )}
                   </div>
                 )}
-                <Turnstile run={run} onToken={setCaptcha} />
                 {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
                 {error && (
                   <p role="alert" className="text-sm text-destructive">
                     {error}
                   </p>
                 )}
-                <Button type="submit" disabled={busy || codeInvalid || confirmMismatch || !!weakPassword || (!!TURNSTILE_SITE_KEY && !captcha)} className="mt-1">
+                <Button type="submit" disabled={busy || codeInvalid || confirmMismatch || !!weakPassword} className="mt-1">
                   {busy && <Loader2 className="animate-spin" />}
                   {mode === "entrar" ? "Entrar" : mode === "crear" ? "Crear mi cuenta" : "Unirme al negocio"}
                 </Button>

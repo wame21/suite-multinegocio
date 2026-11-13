@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { CustomerSelect } from "@/components/customer-picker";
 import { PageHeader } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { ItemsBuilder } from "@/components/product-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -63,6 +64,8 @@ export default function NuevoPedidoPage() {
   const [deposit, setDeposit] = useState(0);
   const [method, setMethod] = useState<PaymentMethod>("transferencia");
   const [notes, setNotes] = useState("");
+  const revealSteps = useReveal<HTMLDivElement>(80);
+  const revealSummary = useReveal<HTMLDivElement>(150);
 
   const pieces = qtyTotal(qty);
   const candidate = wholesaleOn && customer && customer.type !== "menudeo" ? tierFor(pieces, customer.type) : undefined;
@@ -122,7 +125,7 @@ export default function NuevoPedidoPage() {
       />
 
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="rise-stagger flex min-w-0 flex-col gap-4" {...revealSteps}>
           <Card>
             <CardHeader>
               <CardTitle className="text-sm">1 · ¿Por dónde llegó?</CardTitle>
@@ -201,7 +204,7 @@ export default function NuevoPedidoPage() {
         </div>
 
         <div className="xl:sticky xl:top-20 xl:self-start">
-          <Card>
+          <Card className="rise-in" {...revealSummary}>
             <CardHeader>
               <CardTitle className="text-sm">Resumen</CardTitle>
             </CardHeader>

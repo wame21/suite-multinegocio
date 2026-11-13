@@ -3,11 +3,13 @@
 import { Loader2, Plus, Store } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
+import { CountUp } from "@/components/count-up";
 import { EmptyState, KpiCard, PageHeader, change } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { KIND_LABEL, PAYMENT_LABEL } from "@/lib/constants";
-import { fDay, mxn, pct } from "@/lib/format";
+import { fDay, mxn, num, pct } from "@/lib/format";
 import { periodRange } from "@/lib/metrics";
 import { canEnter, lastMonthsRange, monthlyRows, sumBy } from "@/lib/owner";
 import type { PaymentMethod } from "@/lib/types";
@@ -23,8 +25,12 @@ export default function NegociosPage() {
   const { name, businesses, enter, entering } = useOwner();
   const month = useMemo(() => periodRange("mes").cur, []);
   const six = useMemo(() => lastMonthsRange(6), []);
-  const overview = useOverview(month.from, month.to);
-  const history = useOverview(six.from, six.to);
+  // Rangos fijos: no hay periodo que cambiar, así que nunca hay datos de otro rango en pantalla.
+  const overview = useOverview(month.from, month.to).data;
+  const history = useOverview(six.from, six.to).data;
+  const revealKpis = useReveal<HTMLDivElement>(80);
+  const revealCharts = useReveal<HTMLDivElement>(240);
+  const revealBusinesses = useReveal<HTMLDivElement>(400);
 
   if (!businesses) return <Loader2 className="mx-auto mt-24 animate-spin text-muted-foreground" />;
   const first = name.split(" ")[0];
@@ -33,7 +39,7 @@ export default function NegociosPage() {
     return (
       <>
         <PageHeader title={`Hola, ${first}`} description="Tu cuenta está lista. Agrega tu primer negocio para empezar." />
-        <Card className="items-center gap-4 px-8 py-12 text-center">
+        <Card className="rise-in items-center gap-4 px-8 py-12 text-center" {...revealKpis}>
           <EmptyState icon={Store} title="Aún no tienes negocios">
             Una boutique, una cafetería o un restaurante. Cada negocio tiene su propio panel, equipo y membresía; aquí verás las finanzas de todos
             juntos.
@@ -45,7 +51,7 @@ export default function NegociosPage() {
           </Button>
           <p className="text-xs text-muted-foreground">Lo revisamos antes de activarlo; te avisamos en esta misma pantalla.</p>
         </Card>
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
+        <div className="rise-stagger mt-6 grid gap-4 sm:grid-cols-3" {...revealCharts}>
           {[
             ["Ventas del mes", "Aparecen al activar tu primer negocio"],
             ["Gastos del mes", "Suma de todos tus negocios"],
@@ -81,22 +87,22 @@ export default function NegociosPage() {
           </Button>
         }
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Ventas · todos los negocios" value={t ? mxn(t.revenue) : "—"} delta={t && overview ? change(t.revenue, overview.previous.revenue) : undefined} deltaLabel="vs. mes anterior" />
-        <KpiCard label="Gastos" value={t ? mxn(spent) : "—"} hint="Renta, nómina e insumos" />
-        <KpiCard label="Utilidad operativa" value={t ? mxn(t.profit) : "—"} hint={t && t.revenue ? `margen ${pct(t.profit / t.revenue)}` : undefined} />
+      <div className="rise-stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4" {...revealKpis}>
+        <KpiCard label="Ventas · todos los negocios" value={t ? <CountUp value={t.revenue} format={mxn} delay={80} /> : "—"} delta={t && overview ? change(t.revenue, overview.previous.revenue) : undefined} deltaLabel="vs. mes anterior" />
+        <KpiCard label="Gastos" value={t ? <CountUp value={spent} format={mxn} delay={150} /> : "—"} hint="Renta, nómina e insumos" />
+        <KpiCard label="Utilidad operativa" value={t ? <CountUp value={t.profit} format={mxn} delay={220} /> : "—"} hint={t && t.revenue ? `margen ${pct(t.profit / t.revenue)}` : undefined} />
         <KpiCard
           label="Negocios activos"
           value={
             <>
-              {active} <span className="text-lg text-muted-foreground">de {businesses.length}</span>
+              <CountUp value={active} format={num} delay={290} /> <span className="text-lg text-muted-foreground">de {businesses.length}</span>
             </>
           }
           hint={[inReview && `${inReview} en revisión`, rejected && `${rejected} ${rejected === 1 ? "rechazado" : "rechazados"}`].filter(Boolean).join(" · ") || undefined}
         />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="rise-stagger mt-4 grid gap-4 lg:grid-cols-2" {...revealCharts}>
         <Card className="gap-4 px-4">
           <h2 className="font-semibold">Ventas por negocio · últimos 6 meses</h2>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -134,7 +140,7 @@ export default function NegociosPage() {
               <div className="flex justify-between text-sm">
                 <span>{b.name}</span>
                 <strong className="tabular">
-                  {mxn(b.revenue)} · {pct(t?.revenue ? b.revenue / t.revenue : 0, 0)}
+                  <CountUp value={b.revenue} format={mxn} delay={310} /> · {pct(t?.revenue ? b.revenue / t.revenue : 0, 0)}
                 </strong>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -161,8 +167,8 @@ export default function NegociosPage() {
         <h2 className="font-display text-xl font-bold">Mis negocios</h2>
         <span className="text-sm text-muted-foreground">Entra a uno para ver su panel</span>
       </div>
-      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(15.5rem,1fr))]">
-        {businesses.map((b) => (
+      <div className="rise-stagger grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(15.5rem,1fr))]" {...revealBusinesses}>
+        {businesses.map((b, i) => (
           <Card key={b.id} className="gap-4 px-4">
             <div className="flex items-center justify-between">
               <span className="grid size-10 place-items-center rounded-full bg-gold/15 text-xs font-bold text-gold ring-1 ring-gold/35">{initialsOf(b.name)}</span>
@@ -178,7 +184,7 @@ export default function NegociosPage() {
               <p className="text-sm text-muted-foreground">Estamos revisando tu solicitud. Ten paciencia: te avisamos aquí en cuanto se active.</p>
             ) : (
               <div>
-                <div className="text-2xl font-semibold tabular">{mxn(b.monthSales ?? 0)}</div>
+                <div className="text-2xl font-semibold tabular"><CountUp value={b.monthSales ?? 0} format={mxn} delay={400 + Math.min(i, 11) * 70} /></div>
                 <div className="text-xs text-muted-foreground">ventas este mes</div>
               </div>
             )}
