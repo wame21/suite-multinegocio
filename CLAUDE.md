@@ -236,5 +236,5 @@ Se decidió no tocar el tope de 30 pedidos cada 10 min por IP, que comparte la r
 - Las 3 pruebas SQL de `scripts/` y `db:test` / `db:flows` con los cambios de esta rama: piden Supabase local o la llave `service_role`.
 - Las pruebas que faltan del punto 6.
 - Producción: aplicar `20261207000100`, `20261208000100` y `20261208000200` (o hacer `repair` si ya se aplicaron a mano) y desplegar `catalogo-pdf`, en ese orden.
-- Subir la rama `wame21/mapa-de-mesas` y abrir el PR cuando el usuario lo pida. El código está en `f4c81bf` y esta guía en `77d7c1e` (2026-12-08); aún no se hace push.
+- Revisar y fusionar el PR #9 (https://github.com/wame21/suite-multinegocio/pull/9), abierto el 2026-12-08 desde `wame21/mapa-de-mesas`: código en `f4c81bf` y guía en `77d7c1e`. No lo fusiones sin que el usuario lo pida.
 - Las partes de la auditoría que no se leyeron a fondo: pantallas de boutique (POS, inventario, pedidos, mayoreo), admin, login, la app del catálogo, `metrics.ts` y `scripts/`.
