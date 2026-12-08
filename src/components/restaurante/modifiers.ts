@@ -1,10 +1,11 @@
 import { minPicks, type ModifierGroup } from "@/lib/restaurant-pricing";
+import { newId } from "@/lib/utils";
 
 // Mismos límites que `valid_modifiers` en la base.
 export const MAX_GROUPS = 20;
 export const MAX_OPTIONS = 50;
 
-const uid = () => crypto.randomUUID();
+const uid = () => newId();
 
 export const newOption = () => ({ id: uid(), nombre: "", precio_extra: 0, disponible: true });
 export const newGroup = (): ModifierGroup => ({ id: uid(), nombre: "", obligatorio: false, min: 0, max: 1, opciones: [newOption()] });

@@ -1,6 +1,6 @@
 "use client";
 
-import type { RealtimeChannel } from "@supabase/supabase-js";
+import type { RealtimeChannel, RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { useCallback, useMemo } from "react";
 import { create } from "zustand";
 import { activeBranches, applyBranches, posBranches, warehouseOf } from "./branches";
@@ -545,22 +545,73 @@ export const useErp = create<ErpState>()((set, get) => {
   // La escritura ya quedó guardada: si la recarga falla, realtime vuelve a sincronizar.
   const refresh = (tables: Table[]) => get().reload(tables).catch((e) => console.error(e));
 
+  /** Pasa la fila del evento a la lista en memoria en vez de volver a leer toda la tabla. */
+  const apply = (table: "orders" | "customers" | "quotes" | "expenses", gen: number, e: RealtimePostgresChangesPayload<Row>) => {
+    if (gen !== generation) return;
+    // Sin cargar o con una lectura en camino, esa lectura pisaría el cambio: reload la espera y vuelve a leer.
+    if (!get().loaded[table] || inflight.has(table)) return schedule(table);
+    const list: { id: string }[] = get()[table];
+    if (e.eventType === "DELETE") {
+      // Los DELETE llegan sin filtro ni RLS, solo con la llave: un id de otro negocio no está en la lista.
+      if (list.some((x) => x.id === e.old.id)) set({ [table]: list.filter((x) => x.id !== e.old.id) });
+      return;
+    }
+    const r = e.new;
+    set((s) => {
+      if (table === "orders") {
+        // La fila de orders no trae costos: se conservan los que ya tenía el pedido (llegan aparte en order_costs).
+        const prev = s.orders.find((o) => o.id === r.id);
+        return { orders: upsert(s.orders, toOrder(r, Object.fromEntries(prev?.items.map((i) => [i.variantKey, i.unitCost]) ?? []))) };
+      }
+      if (table === "quotes") return { quotes: upsert(s.quotes, toQuote(r, Object.fromEntries(s.products.map((p) => [p.id, p.cost])))) };
+      if (table === "customers") return { customers: upsert(s.customers, toCustomer(r)) };
+      // Los gastos van por fecha descendente y upsert agrega al final.
+      return { expenses: upsert(s.expenses, toExpense(r)).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id)) };
+    });
+  };
+
+  /** Pone los costos de `order_costs` en su pedido, sin volver a leer todos los pedidos. */
+  const applyCosts = (gen: number, e: RealtimePostgresChangesPayload<Row>) => {
+    if (gen !== generation) return;
+    if (!get().loaded.orders || inflight.has("orders")) return schedule("orders");
+    if (e.eventType === "DELETE") return;
+    const { order_id, costs } = e.new;
+    // Pedido aún no visto (su evento no llegó): se recarga para no perder el costo.
+    if (!get().orders.some((o) => o.id === order_id)) return schedule("orders");
+    set((s) => ({
+      orders: s.orders.map((o) => (o.id === order_id ? { ...o, items: o.items.map((i) => ({ ...i, unitCost: num(costs[i.variantKey]) })) } : o)),
+    }));
+  };
+
   const subscribe = () => {
     if (channel) return;
     channel = supabase().channel("erp");
+    const gen = generation;
+    // Sin filtro, Realtime revisa cada cambio contra las suscripciones de todos los negocios.
+    const filter = `business_id=eq.${businessId()}`;
     // Las tablas de boutique solo se escuchan en ese giro; el restaurante suscribe las suyas.
     if (get().kind === "boutique") {
       for (const table of ["orders", "stock", "quotes", "customers", "products", "expenses", "branches", "settings"] as const)
-        channel.on("postgres_changes", { event: "*", schema: "public", table }, () => schedule(table));
+        channel.on("postgres_changes", { event: "*", schema: "public", table, filter }, (e: RealtimePostgresChangesPayload<Row>) =>
+          table === "orders" || table === "customers" || table === "quotes" || table === "expenses" ? apply(table, gen, e) : schedule(table),
+        );
     }
     if (get().kind === "boutique" && get().role === "dueno") {
-      channel.on("postgres_changes", { event: "*", schema: "public", table: "product_costs" }, () => {
+      channel.on("postgres_changes", { event: "*", schema: "public", table: "product_costs", filter }, () => {
         schedule("products");
         schedule("quotes");
       });
-      channel.on("postgres_changes", { event: "*", schema: "public", table: "order_costs" }, () => schedule("orders"));
+      channel.on("postgres_changes", { event: "*", schema: "public", table: "order_costs", filter }, (e: RealtimePostgresChangesPayload<Row>) => applyCosts(gen, e));
     }
-    channel.subscribe((status) => set({ live: status === "SUBSCRIBED" }));
+    let joined = false;
+    channel.subscribe((status) => {
+      set({ live: status === "SUBSCRIBED" });
+      if (status !== "SUBSCRIBED") return;
+      // Al reconectar: Realtime no reenvía lo que cambió con el canal caído, se vuelve a leer lo ya cargado.
+      const tables = (Object.keys(get().loaded) as Table[]).filter((t) => t in LOADERS);
+      if (joined && tables.length) void refresh(tables);
+      joined = true;
+    });
   };
 
   const businessId = () => {
@@ -672,9 +723,18 @@ export const useErp = create<ErpState>()((set, get) => {
       const gen = generation;
       // Una carga inicial en camino trae datos de antes del cambio: se espera y luego se vuelve a leer.
       await Promise.all(tables.map((t) => inflight.get(t)?.catch(() => {})));
-      const parts = await Promise.all(tables.map((t) => LOADERS[t](id, get().role === "dueno")));
-      if (gen !== generation) return;
-      set((s) => ({ ...Object.assign({}, ...parts), loaded: { ...s.loaded, ...Object.fromEntries(tables.map((t) => [t, true])) } }));
+      const run = (async () => {
+        const parts = await Promise.all(tables.map((t) => LOADERS[t](id, get().role === "dueno")));
+        if (gen !== generation) return;
+        set((s) => ({ ...Object.assign({}, ...parts), loaded: { ...s.loaded, ...Object.fromEntries(tables.map((t) => [t, true])) } }));
+      })();
+      // Un evento que llega mientras se lee no se aplica a mano (la lectura lo pisaría): se agenda otra recarga.
+      for (const t of tables) inflight.set(t, run);
+      try {
+        await run;
+      } finally {
+        for (const t of tables) if (inflight.get(t) === run) inflight.delete(t);
+      }
     },
 
     ensure: async (tables) => {

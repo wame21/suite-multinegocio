@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { cn } from "@/lib/utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cn, newId } from "@/lib/utils";
 
 describe("cn", () => {
   it("une clases simples", () => {
@@ -30,5 +30,18 @@ describe("zona horaria de las pruebas", () => {
     // Desde 2022 México no tiene horario de verano: UTC-6 todo el año.
     expect(new Date("2026-01-15T12:00:00Z").getHours()).toBe(6);
     expect(new Date("2026-07-15T12:00:00Z").getHours()).toBe(6);
+  });
+});
+
+describe("newId", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("da un UUID v4 aunque el navegador no tenga crypto.randomUUID (http por la IP de la red)", () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal("crypto", { getRandomValues: (bytes: Uint8Array) => real.getRandomValues(bytes) });
+    const a = newId();
+    const b = newId();
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(b).not.toBe(a);
   });
 });

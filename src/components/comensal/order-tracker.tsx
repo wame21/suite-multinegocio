@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { mxnCents } from "@/lib/format";
 import { fetchOrderStatus, notifyTransfer, type PublicOrderStatus, type TableOrderStatus } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
+import { CallWaiter } from "./call-waiter";
 import { bigButton, LineList, Mark, Screen, Unavailable } from "./frame";
 
 const POLL_MS = 5000;
@@ -155,6 +156,8 @@ function Order({ token, tracking, order: o, onChange, stale }: { token: string; 
           </div>
         )}
       </Card>
+
+      <CallWaiter token={token} wide />
 
       {showTransfer && o.transfer && (
         <Card className="gap-3 p-5 text-sm">

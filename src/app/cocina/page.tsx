@@ -4,6 +4,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CountUp } from "@/components/count-up";
 import { PageHeader } from "@/components/erp";
+import { beep } from "@/components/restaurante/alert";
 import { useNow, useRestaurantLive } from "@/components/restaurante/live";
 import { dayStats, groupByStatus, minutesSince, stageSince } from "@/components/restaurante/orders";
 import { LiveGate, OrderLines, tableLabel, tableNames } from "@/components/restaurante/ui";
@@ -12,20 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { TableOrder, TableOrderStatus } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
-
-function beep() {
-  try {
-    const ctx = new AudioContext();
-    const osc = ctx.createOscillator();
-    osc.frequency.value = 880;
-    osc.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.25);
-    setTimeout(() => void ctx.close(), 400);
-  } catch {
-    // sin audio disponible: el aviso visual basta
-  }
-}
 
 export default function CocinaPage() {
   const live = useRestaurantLive();

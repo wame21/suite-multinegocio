@@ -468,9 +468,15 @@ const m2 = await mem(ownerM.db);
 const graceMs = new Date(m2?.graceEndsAt) - new Date(m2?.paidUntil);
 check("en gracia avisa cuándo termina", m2?.state === "gracia" && graceMs === 3 * 864e5, m2?.state);
 check("en gracia sigue vendiendo, cotizando y con Finanzas", !(await sellM()).error && !(await quoteM()).error && !(await expenseM()).error);
+// El cron del PDF elige negocios con la misma regla de membresía de la base
+const cronIds = async () => ((await service.rpc("catalog_cron_businesses")).data ?? []).map((r) => r.id);
+check("el cron del catálogo incluye la boutique en gracia", (await cronIds()).includes(bizM.id));
+await expectError("anon no ejecuta catalog_cron_businesses", anon.rpc("catalog_cron_businesses"), /permission denied/);
+await expectError("authenticated no ejecuta catalog_cron_businesses", ownerM.db.rpc("catalog_cron_businesses"), /permission denied/);
 await setBiz({ paid_until: daysAgo(4) });
 const m3 = await mem(ownerM.db);
 check("pasada la gracia queda vencida", m3?.state === "vencida", m3?.state);
+check("el cron del catálogo omite la boutique vencida", !(await cronIds()).includes(bizM.id));
 await expectError("pasada la gracia no vende", sellM(), /Membresía vencida/);
 
 // Marcar pagado: el periodo corre desde el pago y desbloquea
@@ -514,6 +520,7 @@ const bizR = await createBusiness(ownerR, "Boutique Rho", "boutique", { approved
 const editR = () => ownerR.rpc("update_business", { p_name: "Otro", p_order_prefix: "X-", p_quote_prefix: "Y-" });
 const r0 = await mem(ownerR);
 check("negocio nuevo nace en revisión", !signUpR && !!bizR && r0?.state === "revision", signUpR?.message ?? r0?.state);
+check("el cron del catálogo omite la boutique en revisión", !(await cronIds()).includes(bizR));
 check("en revisión no lee sus tablas", (await ownerR.from("branches").select("id")).data?.length === 0);
 await expectError("en revisión no edita el negocio", editR(), /Cuenta en revisión/);
 const rowR = (await admin.db.rpc("admin_businesses")).data?.find((r) => r.id === bizR);

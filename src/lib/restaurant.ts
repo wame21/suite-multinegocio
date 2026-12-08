@@ -1,5 +1,6 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
+import { newId } from "@/lib/utils";
 import type { ModifierGroup, PickedOption, PricedOption } from "./restaurant-pricing";
 
 export type { ModifierGroup, ModifierOption, PickedOption, PricedOption } from "./restaurant-pricing";
@@ -9,6 +10,8 @@ export type { ModifierGroup, ModifierOption, PickedOption, PricedOption } from "
 export type PayMethod = "efectivo" | "tarjeta" | "transferencia";
 export type TableOrderStatus = "por_pagar" | "pagado" | "en_preparacion" | "terminado" | "entregado" | "cancelado";
 
+export type TableShape = "cuadrada" | "redonda" | "horizontal" | "vertical";
+
 export interface DiningTable {
   id: string;
   name: string;
@@ -17,6 +20,22 @@ export interface DiningTable {
   qrToken: string;
   active: boolean;
   sort: number;
+  /** Centro de la mesa en el plano de su área (ver components/restaurante/floor.ts); null = sin colocar. */
+  x: number | null;
+  y: number | null;
+  shape: TableShape;
+}
+
+/** Motivo que el comensal puede dejar al llamar al mesero; sin motivo la llamada es general. */
+export type CallReason = "pedir" | "duda" | "pago";
+
+export interface TableCall {
+  id: string;
+  tableId: string;
+  reason: CallReason | null;
+  note: string | null;
+  createdAt: string;
+  attendedAt: string | null;
 }
 
 export interface MenuCategory {
@@ -85,7 +104,13 @@ export interface RestaurantSettings {
 // Personal (sesión; lo que cada puesto puede hacer lo decide la base)
 // ---------------------------------------------------------------------------
 /* eslint-disable @typescript-eslint/no-explicit-any -- filas de Supabase sin tipos generados */
-const toTable = (r: any): DiningTable => ({ id: r.id, name: r.name, area: r.area, qrToken: r.qr_token, active: r.active, sort: r.sort });
+const toTable = (r: any): DiningTable => ({
+  id: r.id, name: r.name, area: r.area, qrToken: r.qr_token, active: r.active, sort: r.sort,
+  x: r.pos_x ?? null, y: r.pos_y ?? null, shape: r.shape ?? "cuadrada",
+});
+const toCall = (r: any): TableCall => ({
+  id: r.id, tableId: r.table_id, reason: r.reason, note: r.note, createdAt: r.created_at, attendedAt: r.attended_at,
+});
 const toCategory = (r: any): MenuCategory => ({ id: r.id, name: r.name, sort: r.sort });
 const toItem = (r: any): MenuItem => ({
   id: r.id, categoryId: r.category_id, name: r.name, description: r.description, price: Number(r.price),
@@ -117,9 +142,14 @@ export async function listMenu(): Promise<{ categories: MenuCategory[]; items: M
   return { categories: must(c).map(toCategory), items: must(i).map(toItem) };
 }
 
-/** Pedidos desde `since` (ISO); sin él, los de las últimas 24 horas. Más recientes primero. */
+/**
+ * Pedidos creados desde `since` (ISO; sin él, las últimas 24 horas) más los que sigan abiertos, sean de cuando sean:
+ * un pedido olvidado sigue contando para el tope por mesa y debe verse para poder cerrarlo. Más recientes primero.
+ */
 export async function listTableOrders(since = new Date(Date.now() - 864e5).toISOString()): Promise<TableOrder[]> {
-  return must(await supabase().from("table_orders").select("*").gte("created_at", since).order("created_at", { ascending: false })).map(toOrder);
+  // Estados abiertos = OPEN de components/restaurante/orders.ts (lib no importa de components). Comillas: el ISO lleva ":" y ".".
+  const filter = `created_at.gte."${since}",status.in.(por_pagar,pagado,en_preparacion,terminado)`;
+  return must(await supabase().from("table_orders").select("*").or(filter).order("created_at", { ascending: false })).map(toOrder);
 }
 
 export async function getRestaurantSettings(): Promise<RestaurantSettings> {
@@ -131,23 +161,51 @@ export async function setTableOrderStatus(id: string, status: TableOrderStatus):
   return toOrder(must(await supabase().rpc("set_table_order_status", { p_id: id, p_status: status })));
 }
 
-/** Pedidos en vivo (INSERT y UPDATE). Devuelve la función para cancelar la suscripción. */
-export function subscribeTableOrders(onChange: (order: TableOrder) => void): () => void {
+/** Llamadas al mesero que siguen abiertas, la más antigua primero (RLS: dueño y mesero de su negocio). */
+export async function listOpenCalls(): Promise<TableCall[]> {
+  return must(await supabase().from("table_calls").select("*").is("attended_at", null).order("created_at")).map(toCall);
+}
+
+/** Llamadas en vivo (INSERT y UPDATE). Devuelve la función para cancelar la suscripción. */
+export function subscribeTableCalls(businessId: string, onChange: (call: TableCall) => void, onJoin: () => void): () => void {
   const sb = supabase();
   const channel = sb
-    .channel(`table_orders:${crypto.randomUUID()}`)
-    .on("postgres_changes", { event: "*", schema: "public", table: "table_orders" }, (p) => {
+    .channel(`table_calls:${newId()}`)
+    .on("postgres_changes", { event: "*", schema: "public", table: "table_calls", filter: `business_id=eq.${businessId}` }, (p) => {
+      if (p.eventType !== "DELETE") onChange(toCall(p.new));
+    })
+    // En cada unión, también al reconectar: Realtime no reenvía lo que pasó con el canal caído.
+    .subscribe((status) => status === "SUBSCRIBED" && onJoin());
+  return () => void sb.removeChannel(channel);
+}
+
+/** El mesero (o el dueño) llegó a la mesa. Si otro ya la atendió, devuelve la llamada como quedó. */
+export async function attendTableCall(id: string): Promise<TableCall> {
+  return toCall(must(await supabase().rpc("attend_table_call", { p_id: id })));
+}
+
+/** Pedidos en vivo (INSERT y UPDATE). Devuelve la función para cancelar la suscripción. */
+export function subscribeTableOrders(businessId: string, onChange: (order: TableOrder) => void, onJoin: () => void): () => void {
+  const sb = supabase();
+  const channel = sb
+    .channel(`table_orders:${newId()}`)
+    // Con filtro, Realtime descarta los canales de otros negocios antes de correr la RLS por cada uno.
+    .on("postgres_changes", { event: "*", schema: "public", table: "table_orders", filter: `business_id=eq.${businessId}` }, (p) => {
       if (p.eventType !== "DELETE") onChange(toOrder(p.new));
     })
-    .subscribe();
+    // En cada unión, también al reconectar: Realtime no reenvía lo que pasó con el canal caído.
+    .subscribe((status) => status === "SUBSCRIBED" && onJoin());
   return () => void sb.removeChannel(channel);
 }
 
 // Solo dueño ---------------------------------------------------------------
-export async function saveTable(t: Pick<DiningTable, "name" | "area" | "active" | "sort"> & { id?: string }): Promise<DiningTable> {
+export async function saveTable(
+  t: Pick<DiningTable, "name" | "area" | "active" | "sort"> & Partial<Pick<DiningTable, "x" | "y" | "shape">> & { id?: string },
+): Promise<DiningTable> {
   // Solo las columnas editables: quien pasa la mesa completa ({ ...t }) trae qrToken y PostgREST lo rechaza.
-  const { id, name, area, active, sort } = t;
-  const fields = { name, area, active, sort };
+  // x, y y shape van solo si se dan (undefined no viaja en el JSON).
+  const { id, name, area, active, sort, x, y, shape } = t;
+  const fields = { name, area, active, sort, pos_x: x, pos_y: y, shape };
   const q = id ? supabase().from("dining_tables").update(fields).eq("id", id) : supabase().from("dining_tables").insert(fields);
   const r = await q.select().single();
   if (r.error?.code === "23505") throw new Error("Ya existe una mesa con ese nombre");
@@ -159,6 +217,12 @@ export async function deleteTable(id: string): Promise<void> {
   const { error } = await supabase().from("dining_tables").delete().eq("id", id);
   if (error?.code === "23503") throw new Error("Esta mesa ya tiene pedidos: desactívala en lugar de borrarla");
   if (error) throw new Error(error.message);
+}
+
+/** Mueve la mesa en el plano (y, si se da, le cambia la forma) sin tocar lo demás. */
+export async function placeTableOnMap(id: string, place: { x: number; y: number; shape?: TableShape }): Promise<DiningTable> {
+  const fields = { pos_x: Math.round(place.x), pos_y: Math.round(place.y), shape: place.shape };
+  return toTable(must(await supabase().from("dining_tables").update(fields).eq("id", id).select().single()));
 }
 
 /** Invalida el QR impreso anterior. */
@@ -231,6 +295,25 @@ export interface PublicOrderStatus {
   readyAt: string | null;
   deliveredAt: string | null;
   cancelledAt: string | null;
+}
+
+export interface PublicTableCall {
+  createdAt: string;
+  reason: CallReason | null;
+  note: string | null;
+}
+
+/** Llamada abierta de la mesa del QR; `null` si no hay. Se consulta cada pocos segundos mientras espera. */
+export async function fetchTableCall(token: string): Promise<PublicTableCall | null> {
+  return must(await supabase().rpc("table_call", { p_token: token }));
+}
+
+/**
+ * Llama al mesero desde la mesa. Sin motivo es una llamada general; la nota se corta a 100 caracteres.
+ * Lanza un Error con el mensaje en español de la base (mesa no disponible, espera unos segundos…).
+ */
+export async function callWaiter(token: string, reason: CallReason | null, note: string): Promise<PublicTableCall> {
+  return must(await supabase().rpc("call_waiter", { p_token: token, p_reason: reason, p_note: note }));
 }
 
 /** Menú de la mesa del QR; `null` si el QR no es válido, la mesa está inactiva o el restaurante no opera. */
