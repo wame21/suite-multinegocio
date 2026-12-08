@@ -176,7 +176,8 @@ export function nextTier(pieces: number, customerType?: CustomerType) {
 
 /** Wholesale unit price rounded to the nearest $5 for clean price lists; with no discount it is the list price as is. */
 export const tierPrice = (listPrice: number, tier: Tier) =>
-  tier.discount ? Math.round((listPrice * (1 - tier.discount)) / 5) * 5 : listPrice;
+  // 1e-9 absorbs float error (175 * 0.7 = 122.4999…) so ties round up like the DB's numeric round().
+  tier.discount ? Math.round((listPrice * (1 - tier.discount)) / 5 + 1e-9) * 5 : listPrice;
 
 /** Envío de un pedido mayorista: sin tarifa o sobre el mínimo de envío gratis, no se cobra. */
 export const shippingFor = (subtotal: number) =>

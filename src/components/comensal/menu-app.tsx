@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { mxnCents } from "@/lib/format";
 import { fetchTableMenu, placeTableOrder, type PayMethod, type TableMenu } from "@/lib/restaurant";
 import { MAX_QTY, minPicks, priceLine, type ModifierGroup, type PickedOption } from "@/lib/restaurant-pricing";
+import { CallWaiter } from "./call-waiter";
 import { addLine, cartCount, cartTotal, lineTotal, readSaved, setQty, toOrderItems, writeSaved, type CartLine, type Saved } from "./cart";
 import { BackButton, bigButton, ChoiceRow, Mark, Screen, Unavailable } from "./frame";
 
@@ -134,9 +135,12 @@ function Flow({ token, menu, saved }: { token: string; menu: TableMenu; saved: S
     return (
       <MenuList
         menu={menu}
-        top={top(tracking && (
-          <Button asChild variant="outline" className="h-11 shrink-0 px-3"><Link href={`/m/${token}/pedido/${tracking}`}>Mi pedido</Link></Button>
-        ))}
+        top={top(
+          <>
+            <CallWaiter token={token} />
+            {tracking && <Button asChild variant="outline" className="h-11 shrink-0 px-3"><Link href={`/m/${token}/pedido/${tracking}`}>Mi pedido</Link></Button>}
+          </>,
+        )}
         onPick={(item) => setView({ v: "producto", item })}
         foot={cart.length > 0 && (
           <Button type="button" onClick={() => go("carrito")} className={bigButton}>

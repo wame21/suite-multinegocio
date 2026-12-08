@@ -12,9 +12,23 @@ const builder = {
   select: () => builder,
   single: async () => (fail ? { data: null, error: fail } : { data: row, error: null }),
 };
-vi.mock("@/lib/supabase/client", () => ({ supabase: () => ({ from: () => builder }) }));
+const urls: URL[] = []; // URLs que arma el cliente real para table_orders
+vi.mock("@/lib/supabase/client", async () => {
+  const { createClient } = await import("@supabase/supabase-js");
+  const fetch = async (url: RequestInfo | URL) => (urls.push(new URL(String(url))), new Response("[]", { headers: { "content-type": "application/json" } }));
+  const real = createClient("http://x.test", "anon", { global: { fetch } });
+  return { supabase: () => ({ from: (t: string) => (t === "table_orders" ? real.from(t) : builder) }) };
+});
 
-const { deleteTable, saveTable } = await import("./restaurant");
+const { deleteTable, listTableOrders, saveTable } = await import("./restaurant");
+
+describe("listTableOrders", () => {
+  it("pide lo creado desde `since` o lo que siga abierto, sin importar su antigüedad", async () => {
+    await listTableOrders("2026-12-07T10:00:00.000Z");
+    expect(urls.at(-1)!.searchParams.get("or")).toBe('(created_at.gte."2026-12-07T10:00:00.000Z",status.in.(por_pagar,pagado,en_preparacion,terminado))');
+    expect(urls.at(-1)!.searchParams.has("created_at")).toBe(false);
+  });
+});
 
 describe("saveTable", () => {
   it("al desactivar con la mesa completa solo manda columnas editables (sin qrToken)", async () => {

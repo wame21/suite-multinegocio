@@ -468,6 +468,11 @@ describe("tierPrice", () => {
     expect(tierPrice(103, tier("t", 6, 0.1))).toBe(95); // 92.7
   });
 
+  it("redondea igual que la base pese al error de punto flotante", () => {
+    expect(tierPrice(175, tier("t", 6, 0.3))).toBe(125); // 122.5
+    expect(tierPrice(250, tier("t", 6, 0.07))).toBe(235); // 232.5
+  });
+
   it("con descuento 0 devuelve el precio de lista sin redondear", () => {
     expect(tierPrice(103, tier("lista", 1, 0))).toBe(103);
   });

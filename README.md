@@ -133,7 +133,7 @@ La migración `20261105000100_catalogo.sql` agrega el catálogo en PDF y el cat�
    **Restaurante** (cada rol solo ve su pantalla):
    - **Dueño:** todo el restaurante: panel, caja, mesas en vivo, cocina, menú, mesas, finanzas, reportes, equipo y configuración.
    - **Cajero:** **Caja**: confirma los pagos y cancela pedidos.
-   - **Mesero:** **Mesas en vivo**: lleva la terminal a la mesa y entrega los pedidos terminados.
+   - **Mesero:** **Mesas en vivo**: atiende a las mesas que lo llaman, lleva la terminal a la mesa y entrega los pedidos terminados.
    - **Cocina:** **Cocina**: prepara los pedidos pagados.
 
    En los dos giros, **Pendiente** no tiene acceso.
@@ -183,10 +183,10 @@ Solo el dueño la ve; los cambios aplican a todo el equipo y cada pestaña se gu
 |---|---|---|
 | Panel general | pedidos en curso en tiempo real, ventas por hora y lo más pedido del día | dueño |
 | Caja | cobro de los pedidos por pagar, confirmación de transferencias y cancelaciones | dueño, cajero |
-| Mesas en vivo | estado de cada mesa y tareas del mesero: llevar terminal y entregar | dueño, mesero |
+| Mesas en vivo | plano del salón (o lista) con el estado de cada mesa, llamadas de los comensales y tareas del mesero: atender, llevar terminal y entregar; aviso con sonido y vibración | dueño, mesero |
 | Cocina | cola de pedidos pagados: empezar a preparar y terminar | dueño, cocina |
 | Menú | platillos, categorías, modificadores y disponibilidad | dueño |
-| Mesas y QR | alta de mesas y hoja imprimible con sus QR | dueño |
+| Mesas y QR | alta de mesas, hoja imprimible con sus QR y plano del salón por área: acomodar las mesas en su lugar real, cambiar su forma y agregar más | dueño |
 | Finanzas, Reportes, Equipo y Configuración | lo mismo que en boutique, con los datos del restaurante | dueño |
 
 **Pedido de mesa, de principio a fin:**
@@ -195,6 +195,8 @@ Solo el dueño la ve; los cambios aplican a todo el equipo y cada pestaña se gu
 2. **Por pagar:** la caja confirma el pago. Con transferencia, el comensal puede marcar «ya transferí» y la caja revisa el depósito antes de cobrar; con tarjeta en la mesa, el mesero lleva la terminal y confirma.
 3. **Pagado → En preparación → Terminado:** cocina solo recibe pedidos con el pago confirmado.
 4. **Entregado:** el mesero lleva el pedido terminado a la mesa. Un pedido que no se pagó lo cancela la caja.
+
+**Llamar al mesero:** desde el menú o desde la pantalla de su pedido, el comensal toca **Mesero** y, si quiere, deja un motivo (pedir algo más, una duda o ayuda con el pago) y una nota corta; sin motivo, la llamada es general. La mesa parpadea en el plano de Mesas en vivo y la llamada encabeza las tareas del mesero hasta que toca **Atendido**. Cada mesa tiene a lo más una llamada abierta y, después de atendida, espera 30 segundos para volver a llamar.
 
 ### Mis negocios y administración
 
@@ -239,11 +241,12 @@ pnpm db:test                   # aislamiento entre negocios, folios, roles, memb
 pnpm db:flows                  # ventas, pagos, cancelaciones, kardex, traspasos, conteos, cotizaciones y más (borra lo que crea)
 ```
 
-Pruebas SQL de la auditoría y de las mesas. Corren dentro de `BEGIN … ROLLBACK`, así que no dejan datos, e imprimen PASS/FAIL por caso. El contenedor se llama `supabase_db_<project_id>`, según `supabase/config.toml`:
+Pruebas SQL de la auditoría, de las mesas y del plano con llamadas al mesero. Corren dentro de `BEGIN … ROLLBACK`, así que no dejan datos, e imprimen PASS/FAIL por caso. El contenedor se llama `supabase_db_<project_id>`, según `supabase/config.toml`:
 
 ```bash
 docker exec -i supabase_db_clotinghluiggi psql -U postgres -v ON_ERROR_STOP=0 < scripts/auditoria-pendientes.sql
 docker exec -i supabase_db_clotinghluiggi psql -U postgres -v ON_ERROR_STOP=0 < scripts/mesas-rls.sql
+docker exec -i supabase_db_clotinghluiggi psql -U postgres -v ON_ERROR_STOP=0 < scripts/mapa-y-llamadas.sql
 ```
 
 Prueba de humo en Chromium (con `pnpm dev` corriendo y `.env.local` apuntando a un Supabase de pruebas; da de alta un negocio nuevo y recorre las rutas; usa `/usr/bin/chromium`, cambia la ruta con `CHROMIUM=`):

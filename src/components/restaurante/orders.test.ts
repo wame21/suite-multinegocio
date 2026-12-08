@@ -8,7 +8,7 @@ const order = (id: string, patch: Partial<TableOrder> = {}): TableOrder => ({
   paidAt: null, preparingAt: null, readyAt: null, deliveredAt: null, cancelledAt: null, ...patch,
 });
 const line = (name: string, qty: number) => ({ itemId: name, name, qty, basePrice: 10, unitPrice: 10, note: null, lineTotal: 10 * qty, options: [] });
-const table = (id: string, active = true): DiningTable => ({ id, name: id, area: "Salón", qrToken: id, active, sort: 0 });
+const table = (id: string, active = true): DiningTable => ({ id, name: id, area: "Salón", qrToken: id, active, sort: 0, x: null, y: null, shape: "cuadrada" });
 
 describe("pedidos en vivo", () => {
   it("agrupa por estado con el más antiguo primero", () => {
@@ -35,6 +35,12 @@ describe("pedidos en vivo", () => {
     expect(tableState([order("1"), order("2", { cardAtTable: true })])).toBe("terminal");
     expect(tableState([order("1", { status: "en_preparacion" })])).toBe("cocina");
     expect(tableState([order("1", { status: "en_preparacion" }), order("2", { status: "terminado" })])).toBe("listo");
+  });
+
+  it("estado de mesa: una llamada del comensal gana a todo lo demás", () => {
+    expect(tableState([], true)).toBe("llamando");
+    expect(tableState([order("1", { status: "terminado" })], true)).toBe("llamando");
+    expect(tableState([order("1", { status: "terminado" })], false)).toBe("listo");
   });
 });
 

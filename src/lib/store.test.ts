@@ -160,13 +160,13 @@ const fake = vi.hoisted(() => {
   interface Listener {
     type: string;
     filter: Row;
-    cb: () => void;
+    cb: (payload?: Row) => void;
   }
   interface FakeChannel {
     name: string;
     listeners: Listener[];
     status?: (status: string) => void;
-    on: (type: string, filter: Row, cb: () => void) => FakeChannel;
+    on: (type: string, filter: Row, cb: (payload?: Row) => void) => FakeChannel;
     subscribe: (cb: (status: string) => void) => FakeChannel;
   }
   const channels: FakeChannel[] = [];
@@ -996,18 +996,82 @@ describe("reload y tiempo real", () => {
     expect(tableCalls("products")).toHaveLength(0);
   });
 
-  it("si la recarga por evento falla no lanza ni cambia el estado", async () => {
+  it("cada tabla del canal se filtra por el negocio en sesión", async () => {
+    seedOwner();
+    await state().init();
+    expect(fake.channels[0].listeners.map((l) => l.filter.filter)).toEqual(Array(10).fill(`business_id=eq.${BUSINESS_ID}`));
+  });
+
+  it("un INSERT o UPDATE de orders se aplica en memoria sin volver a leer la tabla", async () => {
     seedOwner();
     await loadAll();
     const listener = fake.channels[0].listeners.find((l) => l.filter.table === "orders");
     if (!listener) throw new Error("sin listener de orders");
-    fake.on("orders.select", () => fail("sin red"));
+    fake.calls.length = 0;
+
+    vi.useFakeTimers();
+    listener.cb({ eventType: "UPDATE", new: orderRow({ status: "enviado" }), old: { id: "o-1" } });
+    listener.cb({ eventType: "INSERT", new: orderRow({ id: "o-2", folio: "V-1002", date: "2026-03-02T10:00:00Z" }), old: {} });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(fake.calls).toHaveLength(0);
+    expect(state().orders.map((o) => [o.id, o.status])).toEqual([
+      ["o-1", "enviado"],
+      ["o-2", "pagado"],
+    ]);
+    // el costo de order_costs ya cargado se conserva
+    expect(state().orders[0].items[0].unitCost).toBe(120);
+  });
+
+  it("un DELETE de un id ajeno no cambia nada y uno propio quita la fila", async () => {
+    seedOwner();
+    await loadAll();
+    const listener = fake.channels[0].listeners.find((l) => l.filter.table === "orders");
+    if (!listener) throw new Error("sin listener de orders");
+    fake.calls.length = 0;
+    const before = state().orders;
+
+    vi.useFakeTimers();
+    listener.cb({ eventType: "DELETE", new: {}, old: { id: "o-de-otro-negocio" } });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(state().orders).toBe(before);
+
+    listener.cb({ eventType: "DELETE", new: {}, old: { id: "o-1" } });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(state().orders).toEqual([]);
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it("si la recarga por evento falla no lanza ni cambia el estado", async () => {
+    seedOwner();
+    await loadAll();
+    // products sigue recargándose por evento
+    const listener = fake.channels[0].listeners.find((l) => l.filter.table === "products");
+    if (!listener) throw new Error("sin listener de products");
+    fake.on("products.select", () => fail("sin red"));
 
     vi.useFakeTimers();
     listener.cb();
     await vi.advanceTimersByTimeAsync(300);
-    expect(state().orders).toHaveLength(1);
+    expect(state().products).toHaveLength(1);
     expect(state().status).toBe("ready");
+  });
+
+  it("al reconectar el canal recarga las tablas ya cargadas (lo del hueco no llega por eventos)", async () => {
+    seedOwner();
+    await state().init();
+    await state().ensure(["orders"]);
+    const [ch] = fake.channels;
+    fake.calls.length = 0;
+
+    ch.status?.("SUBSCRIBED");
+    expect(fake.calls).toHaveLength(0);
+
+    ch.status?.("CHANNEL_ERROR");
+    ch.status?.("SUBSCRIBED");
+    await vi.waitFor(() => expect(tableCalls("orders")).toHaveLength(1));
+    expect(tableCalls("branches")).toHaveLength(1);
+    expect(tableCalls("products")).toHaveLength(0);
+    expect(state().live).toBe(true);
   });
 
   it("signOut cierra el canal, cierra la sesión y manda a /login", async () => {

@@ -40,12 +40,6 @@ async function secretOk(header: string | null): Promise<boolean> {
   return diff === 0;
 }
 
-// Misma regla que public.membership(): aprobado, sin suspender, en prueba / pagado / hasta 3 días de gracia.
-function activo(b: { approved_at: string | null; suspended_at: string | null; paid_until: string | null; trial_ends_at: string }): boolean {
-  if (!b.approved_at || b.suspended_at) return false;
-  return b.paid_until ? Date.now() <= new Date(b.paid_until).getTime() + 3 * 86_400_000 : Date.now() < new Date(b.trial_ends_at).getTime();
-}
-
 function siteOrigin(): string | null {
   try {
     const u = new URL(Deno.env.get("SITE_URL") ?? "");
@@ -296,14 +290,13 @@ async function sync(admin: SupabaseClient, biz: Biz, kind: Kind, origin: string 
 }
 
 async function cron(admin: SupabaseClient, origin: string | null) {
-  const { data, error } = await admin.from("businesses")
-    .select("id, name, catalog_token, approved_at, suspended_at, paid_until, trial_ends_at")
-    .eq("kind", "boutique").order("id");
+  // La regla de membresía vive solo en SQL: catalog_cron_businesses() filtra con public.membership().
+  const { data, error } = await admin.rpc("catalog_cron_businesses");
   if (error) throw new Error("no se pudo listar negocios");
   const t0 = Date.now();
   const res = { generados: 0, iguales: 0, vacios: 0, errores: 0, pendientes: 0 };
   // shortcut: recorrido secuencial; con miles de negocios habría que repartirlo en lotes.
-  for (const biz of (data ?? []).filter(activo)) {
+  for (const biz of (data ?? []) as Biz[]) {
     for (const kind of KINDS) {
       if (Date.now() - t0 > CRON_BUDGET_MS) { res.pendientes++; continue; }
       try {

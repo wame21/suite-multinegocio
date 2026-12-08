@@ -39,10 +39,11 @@ export const stageSince = (o: TableOrder) =>
 
 export const agoLabel = (minutes: number) => (minutes < 1 ? "hace un momento" : minutes < 60 ? `hace ${minutes} min` : `hace ${Math.floor(minutes / 60)} h`);
 
-export type TableState = "libre" | "cobrar" | "terminal" | "cocina" | "listo";
+export type TableState = "llamando" | "libre" | "cobrar" | "terminal" | "cocina" | "listo";
 
-/** Estado de una mesa según sus pedidos abiertos; manda lo que requiere acción del personal. */
-export function tableState(open: TableOrder[]): TableState {
+/** Estado de una mesa según sus pedidos abiertos y si el comensal llamó; manda lo que requiere acción del personal. */
+export function tableState(open: TableOrder[], calling = false): TableState {
+  if (calling) return "llamando";
   if (open.some((o) => o.status === "terminado")) return "listo";
   if (open.some((o) => o.status === "por_pagar" && o.cardAtTable)) return "terminal";
   if (open.some((o) => o.status === "por_pagar")) return "cobrar";

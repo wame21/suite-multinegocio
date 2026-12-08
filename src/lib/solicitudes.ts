@@ -2,6 +2,7 @@ import { FunctionsHttpError } from "@supabase/supabase-js";
 import { onlyDigits } from "@/lib/clabe";
 import { mxn } from "@/lib/format";
 import { supabase } from "@/lib/supabase/client";
+import { newId } from "@/lib/utils";
 
 export type CatalogKind = "menudeo" | "mayoreo";
 export type RequestStatus = "pendiente" | "aceptada" | "convertida" | "rechazada";
@@ -153,7 +154,7 @@ export async function getRequest(id: string): Promise<CatalogRequest | null> {
 export function subscribeRequests(businessId: string, onChange: () => void): () => void {
   const sb = supabase();
   const channel = sb
-    .channel(`catalog_requests:${crypto.randomUUID()}`)
+    .channel(`catalog_requests:${newId()}`)
     .on("postgres_changes", { event: "*", schema: "public", table: "catalog_requests", filter: `business_id=eq.${businessId}` }, onChange)
     .subscribe();
   return () => void sb.removeChannel(channel);
