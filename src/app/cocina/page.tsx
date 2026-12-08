@@ -2,10 +2,12 @@
 
 import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CountUp } from "@/components/count-up";
 import { PageHeader } from "@/components/erp";
 import { useNow, useRestaurantLive } from "@/components/restaurante/live";
 import { dayStats, groupByStatus, minutesSince, stageSince } from "@/components/restaurante/orders";
 import { LiveGate, OrderLines, tableLabel, tableNames } from "@/components/restaurante/ui";
+import { useReveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { TableOrder, TableOrderStatus } from "@/lib/restaurant";
@@ -31,6 +33,7 @@ export default function CocinaPage() {
   const names = tableNames(live.tables);
   const g = groupByStatus(live.orders);
   const avg = dayStats(live.orders, live.tables, new Date(now)).prepAvg;
+  const reveal = useReveal<HTMLDivElement>(80);
 
   // Apagado al abrir: el clic que lo enciende también desbloquea el audio del navegador.
   const [sound, setSound] = useState(false);
@@ -79,7 +82,8 @@ export default function CocinaPage() {
     <>
       <PageHeader
         title="Cocina"
-        description={`Promedio hoy ${avg === null ? "—" : `${avg.toFixed(1)} min`} · el comensal ve cada cambio en su celular`}
+        // CountUp redondea a enteros: cuenta décimas de minuto.
+        description={<>Promedio hoy {avg === null ? "—" : <CountUp value={Math.round(avg * 10)} format={(n) => `${(n / 10).toFixed(1)} min`} />} · el comensal ve cada cambio en su celular</>}
         actions={
           <Button variant="outline" onClick={toggleSound} aria-pressed={sound}>
             {sound ? <Volume2 /> : <VolumeX />} Sonido {sound ? "activado" : "apagado"}
@@ -87,7 +91,8 @@ export default function CocinaPage() {
         }
       />
       <LiveGate live={live}>
-        <div className="grid gap-4 md:grid-cols-3">
+        {/* Entran solo las tres columnas; los tickets que llegan en vivo son nietos y no se animan. */}
+        <div className="rise-stagger grid gap-4 md:grid-cols-3" {...reveal}>
           {columns.map((c) => (
             <section key={c.status} className="grid content-start gap-3">
               <h2 className="flex items-baseline gap-2 text-sm font-semibold uppercase tracking-wide">

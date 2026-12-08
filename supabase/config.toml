@@ -220,7 +220,8 @@ web3 = 30
 
 # Configure one of the supported captcha providers: `hcaptcha`, `turnstile`.
 [auth.captcha]
-enabled = true
+# Apagado: el login va sin captcha. Turnstile solo queda en la función catalogo-solicitud.
+enabled = false
 provider = "turnstile"
 secret = "env(TURNSTILE_SECRET)"
 
@@ -399,6 +400,14 @@ verify_jwt = false
 
 # El comensal pide desde el QR de la mesa sin sesión.
 [functions.table-order]
+verify_jwt = false
+
+# El cliente del catálogo público envía su carrito sin sesión (verifica Turnstile en la función).
+[functions.catalogo-solicitud]
+verify_jwt = false
+
+# El cron (pg_cron) la llama con un Bearer propio, no con un JWT; la función valida el Bearer o el JWT del usuario.
+[functions.catalogo-pdf]
 verify_jwt = false
 
 [analytics]

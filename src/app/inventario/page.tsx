@@ -1,55 +1,39 @@
 "use client";
 
-import {
-  AlertTriangle,
-  ArrowLeftRight,
-  Boxes,
-  CircleDollarSign,
-  PackageMinus,
-  PackagePlus,
-  Plus,
-  Search,
-  SlidersHorizontal,
-  Tag,
-} from "lucide-react";
+import { AlertTriangle, BookOpen, Boxes, Check, CircleDollarSign, Copy, FileDown, Loader2, PackageMinus, PackagePlus, Plus, RefreshCw, Search, Tag } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { CountUp } from "@/components/count-up";
 import { ColorSwatch, KpiCard, PageHeader } from "@/components/erp";
-import { VariantQtyGrid } from "@/components/product-picker";
+import { FilterChips } from "@/components/filter-chips";
+import { useReveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { catalogLink, catalogPdfUrl, loadCatalogs, regenerateCatalogToken, type CatalogInfo, type CatalogKind } from "@/lib/catalogo";
 import { fDateTime, mxn, num, pct } from "@/lib/format";
 import { inventoryValue, replenishment } from "@/lib/metrics";
-import { errorMessage, useActiveBranches, useBranchName, useCanMoveStock, useErp, useIsOwner, useWarehouse } from "@/lib/store";
-import type { BranchId, Category, MovementType, Product, StockMap } from "@/lib/types";
+import { errorMessage, useActiveBranches, useBranchName, useCanMoveStock, useErp, useIsOwner, useWholesaleEnabled } from "@/lib/store";
+import type { Category, MovementType, Product, StockMap } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { hasKeySeparator, productStock, stockOf, variantKey, type QtyMap } from "@/lib/variants";
+import { MOVE_LABEL } from "./_components/move-label";
+import { hasKeySeparator, productStock, stockOf, variantKey } from "@/lib/variants";
 
-const MOVE_LABEL: Record<MovementType, { label: string; cls: string }> = {
-  venta: { label: "Venta", cls: "bg-ch-web/12 text-ch-web" },
-  entrada: { label: "Entrada", cls: "bg-success/12 text-success" },
-  traspaso: { label: "Traspaso", cls: "bg-ch-mayoreo/12 text-ch-mayoreo" },
-  ajuste: { label: "Ajuste", cls: "bg-warning/15 text-warning" },
-  cancelacion: { label: "Devolución", cls: "bg-muted text-muted-foreground" },
-};
+// Ficha pesada: se descarga al abrirla (o al pasar el mouse por las filas)
+const loadSheet = () => import("./_components/product-sheet");
+const ProductSheet = dynamic(() => loadSheet().then((m) => m.ProductSheet));
+
+const MOVE_PAGE = 50;
 
 type StockState = "ok" | "bajo" | "agotado";
 
@@ -83,6 +67,7 @@ function Inventario() {
   const orders = useErp((s) => s.orders);
   const movements = useErp((s) => s.movements);
   const owner = useIsOwner();
+  const canMoveStock = useCanMoveStock();
   const branches = useActiveBranches();
   const branchName = useBranchName();
 
@@ -91,7 +76,7 @@ function Inventario() {
   const [cat, setCat] = useState<Category | "all">("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [moveFilter, setMoveFilter] = useState<MovementType | "all">("all");
-  const [moveLimit, setMoveLimit] = useState(60);
+  const [moveLimit, setMoveLimit] = useState(MOVE_PAGE);
 
   const value = useMemo(() => inventoryValue(products, stock), [products, stock]);
   const repl = useMemo(() => replenishment(products, stock, orders), [products, stock, orders]);
@@ -106,32 +91,39 @@ function Inventario() {
   const reorder = repl.filter((r) => r.coverageDays < 21 && r.suggested > 0).sort((a, b) => a.coverageDays - b.coverageDays);
   const stale = repl.filter((r) => r.onHand > 0 && r.sold30 <= Math.max(2, r.onHand * 0.05)).sort((a, b) => b.capital - a.capital);
   const filteredMoves = movements.filter((m) => (moveFilter === "all" ? true : m.type === moveFilter));
+  const revealKpis = useReveal<HTMLDivElement>(80);
+  const revealTabs = useReveal<HTMLDivElement>(240);
 
   return (
     <>
       <PageHeader
         title="Inventario"
         description="Existencias exactas por modelo, color, talla y sucursal. Cada venta, entrada y traspaso queda registrado."
-        actions={<NewProductDialog onCreated={(id) => setSelected(id)} />}
+        actions={
+          <>
+            {canMoveStock && <CatalogoDialog />}
+            <NewProductDialog onCreated={(id) => setSelected(id)} />
+          </>
+        }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Piezas en existencia" value={num(value.units)} hint={<span>{products.length} modelos · {branches.length} {branches.length === 1 ? "sucursal" : "sucursales"}</span>} icon={Boxes} />
+      <div className="rise-stagger grid grid-cols-2 gap-3 lg:grid-cols-4" {...revealKpis}>
+        <KpiCard label="Piezas en existencia" value={<CountUp value={value.units} format={num} delay={80} />} hint={<span>{products.length} modelos · {branches.length} {branches.length === 1 ? "sucursal" : "sucursales"}</span>} icon={Boxes} />
         {owner ? (
           <>
-            <KpiCard label="Inventario a costo" value={mxn(value.cost)} hint="dinero invertido en mercancía" icon={CircleDollarSign} accent />
-            <KpiCard label="Valor a precio de venta" value={mxn(value.retail)} hint={<span>utilidad potencial {mxn(value.retail - value.cost)}</span>} icon={Tag} />
+            <KpiCard label="Inventario a costo" value={<CountUp value={value.cost} format={mxn} delay={150} />} hint="dinero invertido en mercancía" icon={CircleDollarSign} accent />
+            <KpiCard label="Valor a precio de venta" value={<CountUp value={value.retail} format={mxn} delay={220} />} hint={<span>utilidad potencial {mxn(value.retail - value.cost)}</span>} icon={Tag} />
           </>
         ) : (
           <>
-            <KpiCard label="Modelos por reabastecer" value={num(reorder.length)} hint="menos de 3 semanas de stock" icon={PackagePlus} />
-            <KpiCard label="Modelos sin movimiento" value={num(stale.length)} hint="poca venta en 30 días" icon={PackageMinus} />
+            <KpiCard label="Modelos por reabastecer" value={<CountUp value={reorder.length} format={num} delay={150} />} hint="menos de 3 semanas de stock" icon={PackagePlus} />
+            <KpiCard label="Modelos sin movimiento" value={<CountUp value={stale.length} format={num} delay={220} />} hint="poca venta en 30 días" icon={PackageMinus} />
           </>
         )}
-        <KpiCard label="Variantes agotadas" value={num(outVariants)} hint="color + talla sin piezas" icon={AlertTriangle} />
+        <KpiCard label="Variantes agotadas" value={<CountUp value={outVariants} format={num} delay={290} />} hint="color + talla sin piezas" icon={AlertTriangle} />
       </div>
 
-      <Tabs value={tab} onValueChange={setTab} className="mt-4">
+      <Tabs value={tab} onValueChange={setTab} className="rise-in mt-4" {...revealTabs}>
         <TabsList>
           <TabsTrigger value="existencias">Existencias</TabsTrigger>
           <TabsTrigger value="reabasto">
@@ -162,27 +154,28 @@ function Inventario() {
                 </SelectContent>
               </Select>
             </div>
-            <Table>
+            {/* min-width = anchos fijos (dependen del rol y de las sucursales) + ~10rem para Modelo. */}
+            <Table className="table-fixed" style={{ minWidth: `${(owner ? 40 : 29) + branches.length * 4}rem` }}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-4">Modelo</TableHead>
-                  {owner && <TableHead className="text-right">Costo</TableHead>}
-                  <TableHead className="text-right">Precio</TableHead>
-                  {owner && <TableHead className="text-right">Margen</TableHead>}
+                  {owner && <TableHead className="w-24 text-right">Costo</TableHead>}
+                  <TableHead className="w-24 text-right">Precio</TableHead>
+                  {owner && <TableHead className="w-20 text-right">Margen</TableHead>}
                   {branches.map((b) => (
-                    <TableHead key={b.id} className="text-right">
+                    <TableHead key={b.id} className="w-16 text-right">
                       {b.short}
                     </TableHead>
                   ))}
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="pr-4">Estado</TableHead>
+                  <TableHead className="w-20 text-right">Total</TableHead>
+                  <TableHead className="w-32 pr-4">Estado</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody animateKey={cat}>
                 {rows.map((p) => {
                   const st = stockState(p, stock);
                   return (
-                    <TableRow key={p.id} className="cursor-pointer" onClick={() => setSelected(p.id)}>
+                    <TableRow key={p.id} className="cursor-pointer" onPointerEnter={() => void loadSheet()} onClick={() => setSelected(p.id)}>
                       <TableCell className="pl-4">
                         <div className="flex items-center gap-2">
                           <div className="flex -space-x-1">
@@ -190,9 +183,9 @@ function Inventario() {
                               <ColorSwatch key={c.name} hex={c.hex} className="ring-2 ring-card" />
                             ))}
                           </div>
-                          <div>
-                            <div className="font-medium">{p.name}</div>
-                            <div className="text-xs text-muted-foreground">
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">{p.name}</div>
+                            <div className="truncate text-xs text-muted-foreground">
                               {p.sku} · {p.category}
                             </div>
                           </div>
@@ -247,7 +240,7 @@ function Inventario() {
               </TableHeader>
               <TableBody>
                 {reorder.map((r) => (
-                  <TableRow key={r.product.id} className="cursor-pointer" onClick={() => setSelected(r.product.id)}>
+                  <TableRow key={r.product.id} className="cursor-pointer" onPointerEnter={() => void loadSheet()} onClick={() => setSelected(r.product.id)}>
                     <TableCell className="pl-4 font-medium">{r.product.name}</TableCell>
                     <TableCell className="text-right tabular">{r.sold30}</TableCell>
                     <TableCell className="text-right tabular">{r.onHand}</TableCell>
@@ -287,7 +280,7 @@ function Inventario() {
               </TableHeader>
               <TableBody>
                 {stale.map((r) => (
-                  <TableRow key={r.product.id} className="cursor-pointer" onClick={() => setSelected(r.product.id)}>
+                  <TableRow key={r.product.id} className="cursor-pointer" onPointerEnter={() => void loadSheet()} onClick={() => setSelected(r.product.id)}>
                     <TableCell className="pl-4 font-medium">{r.product.name}</TableCell>
                     <TableCell className="text-right tabular">{r.onHand}</TableCell>
                     <TableCell className="text-right tabular">{r.sold30}</TableCell>
@@ -301,33 +294,31 @@ function Inventario() {
 
         <TabsContent value="movimientos">
           <Card className="gap-0 py-0">
-            <div className="flex flex-wrap gap-1.5 border-b p-4">
-              {(["all", "venta", "entrada", "traspaso", "ajuste", "cancelacion"] as const).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setMoveFilter(t)}
-                  className={cn(
-                    "rounded-full border px-3 py-1 text-xs transition-colors",
-                    moveFilter === t ? "border-foreground bg-foreground text-background" : "hover:bg-muted",
-                  )}
-                >
-                  {t === "all" ? "Todos" : MOVE_LABEL[t].label}
-                </button>
-              ))}
-            </div>
-            <Table>
+            <FilterChips
+              className="border-b p-4"
+              value={moveFilter}
+              onChange={(v) => {
+                setMoveFilter(v);
+                setMoveLimit(MOVE_PAGE);
+              }}
+              options={(["all", "venta", "entrada", "traspaso", "ajuste", "cancelacion"] as const).map((t) => ({
+                value: t,
+                label: t === "all" ? "Todos" : MOVE_LABEL[t].label,
+              }))}
+            />
+            <Table className="min-w-[62rem] table-fixed">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-4">Fecha</TableHead>
-                  <TableHead>Tipo</TableHead>
+                  <TableHead className="w-40 pl-4">Fecha</TableHead>
+                  <TableHead className="w-28">Tipo</TableHead>
                   <TableHead>Producto</TableHead>
-                  <TableHead>Variante</TableHead>
-                  <TableHead>Sucursal</TableHead>
-                  <TableHead className="text-right">Cantidad</TableHead>
-                  <TableHead className="pr-4">Referencia</TableHead>
+                  <TableHead className="w-36">Variante</TableHead>
+                  <TableHead className="w-32">Sucursal</TableHead>
+                  <TableHead className="w-24 text-right">Cantidad</TableHead>
+                  <TableHead className="w-48 pr-4">Referencia</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody animateKey={moveFilter}>
                 {filteredMoves.slice(0, moveLimit).map((m) => {
                   const [, color, size] = m.variantKey.split("|");
                   return (
@@ -337,14 +328,14 @@ function Inventario() {
                         <span className={cn("rounded-md px-2 py-0.5 text-xs font-medium", MOVE_LABEL[m.type].cls)}>{MOVE_LABEL[m.type].label}</span>
                       </TableCell>
                       <TableCell className="max-w-52 truncate">{products.find((p) => p.id === m.productId)?.name}</TableCell>
-                      <TableCell className="text-muted-foreground">
+                      <TableCell className="truncate text-muted-foreground">
                         {color} · {size}
                       </TableCell>
-                      <TableCell>{branchName(m.branch)}</TableCell>
+                      <TableCell className="truncate">{branchName(m.branch)}</TableCell>
                       <TableCell className={cn("text-right font-medium tabular", m.qty > 0 && "text-success")}>{m.qty > 0 ? `+${m.qty}` : m.qty}</TableCell>
-                      <TableCell className="pr-4 text-xs text-muted-foreground">
+                      <TableCell className="truncate pr-4 text-xs text-muted-foreground">
                         {m.ref}
-                        {m.note && <span className="block">{m.note}</span>}
+                        {m.note && <span className="block truncate">{m.note}</span>}
                       </TableCell>
                     </TableRow>
                   );
@@ -353,8 +344,8 @@ function Inventario() {
             </Table>
             {filteredMoves.length > moveLimit && (
               <div className="flex justify-center border-t p-3">
-                <Button variant="outline" size="sm" onClick={() => setMoveLimit((l) => l + 100)}>
-                  Ver más movimientos
+                <Button variant="outline" size="sm" onClick={() => setMoveLimit((l) => l + MOVE_PAGE)}>
+                  Cargar más
                 </Button>
               </div>
             )}
@@ -370,307 +361,126 @@ function Inventario() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Detalle de producto                                                  */
+/* Foto del producto y catálogo (dueño y encargado)                     */
 /* ------------------------------------------------------------------ */
-function ProductSheet({ product }: { product: Product }) {
-  const stock = useErp((s) => s.stock);
-  const movements = useErp((s) => s.movements);
-  const updateProduct = useErp((s) => s.updateProduct);
+function CatalogoDialog() {
   const owner = useIsOwner();
-  const canMoveStock = useCanMoveStock();
-  const branches = useActiveBranches();
-  const branchName = useBranchName();
-  const [view, setView] = useState<BranchId | "all">("all");
-  const [price, setPrice] = useState(product.price);
-  const [cost, setCost] = useState(product.cost);
-  const history = movements.filter((m) => m.productId === product.id).slice(0, 12);
-
-  return (
-    <>
-      <SheetHeader>
-        <SheetTitle className="text-lg">{product.name}</SheetTitle>
-        <SheetDescription>
-          {product.sku} · {product.brand} · {product.category}
-        </SheetDescription>
-      </SheetHeader>
-      <div className="flex flex-col gap-5 px-4 pb-6">
-        {canMoveStock && (
-          <div className="flex flex-wrap gap-2">
-            <StockMoveDialog product={product} kind="entrada" />
-            <StockMoveDialog product={product} kind="traspaso" />
-            <StockMoveDialog product={product} kind="ajuste" />
-          </div>
-        )}
-
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-medium">Existencias por talla</span>
-            <Tabs value={view} onValueChange={(v) => setView(v as BranchId | "all")}>
-              <TabsList className="h-8">
-                <TabsTrigger value="all" className="text-xs">
-                  Total
-                </TabsTrigger>
-                {branches.map((b) => (
-                  <TabsTrigger key={b.id} value={b.id} className="text-xs">
-                    {b.short}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-          </div>
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-muted/50 text-xs text-muted-foreground">
-                  <th className="px-3 py-2 text-left font-medium">Color</th>
-                  {product.sizes.map((s) => (
-                    <th key={s} className="px-2 py-2 text-center font-medium">
-                      {s}
-                    </th>
-                  ))}
-                  <th className="px-3 py-2 text-right font-medium">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {product.colors.map((c) => {
-                  const counts = product.sizes.map((s) => stockOf(stock, variantKey(product.id, c.name, s), view === "all" ? undefined : view));
-                  return (
-                    <tr key={c.name} className="border-t">
-                      <td className="px-3 py-2">
-                        <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                          <ColorSwatch hex={c.hex} /> {c.name}
-                        </span>
-                      </td>
-                      {counts.map((n, i) => (
-                        <td key={i} className="px-2 py-2 text-center tabular">
-                          <span
-                            className={cn(
-                              "inline-grid min-w-8 place-items-center rounded-md px-1.5 py-0.5",
-                              n === 0 ? "bg-destructive/10 text-destructive" : n <= product.minStock ? "bg-warning/15 text-warning" : "",
-                            )}
-                          >
-                            {n}
-                          </span>
-                        </td>
-                      ))}
-                      <td className="px-3 py-2 text-right font-semibold tabular">{counts.reduce((a, b) => a + b, 0)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Mínimo por talla: {product.minStock} pzs. En rojo: agotado · en ámbar: por debajo del mínimo.
-          </p>
-        </div>
-
-        {owner && (
-          <div className="grid gap-3 rounded-xl border p-4">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <SlidersHorizontal className="size-4" /> Precio y costo
-            </div>
-            <div className="grid grid-cols-3 items-end gap-3">
-              <div className="grid gap-1.5">
-                <Label className="text-xs">Costo</Label>
-                <Input type="number" value={cost} onChange={(e) => setCost(Number(e.target.value) || 0)} />
-              </div>
-              <div className="grid gap-1.5">
-                <Label className="text-xs">Precio de lista</Label>
-                <Input type="number" value={price} onChange={(e) => setPrice(Number(e.target.value) || 0)} />
-              </div>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  updateProduct(product.id, { price, cost })
-                    .then(() => toast.success("Precio actualizado"))
-                    .catch((e) => toast.error(errorMessage(e)));
-                }}
-              >
-                Guardar
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Margen: <b className="text-foreground">{pct(price ? (price - cost) / price : 0)}</b> · Utilidad por pieza {mxn(price - cost)}
-            </p>
-          </div>
-        )}
-
-        <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium">Últimos movimientos</span>
-          <div className="flex flex-col divide-y rounded-lg border">
-            {history.length === 0 && <p className="p-3 text-sm text-muted-foreground">Sin movimientos recientes.</p>}
-            {history.map((m) => {
-              const [, color, size] = m.variantKey.split("|");
-              return (
-                <div key={m.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className={cn("rounded px-1.5 py-px text-[11px] font-medium", MOVE_LABEL[m.type].cls)}>{MOVE_LABEL[m.type].label}</span>
-                      <span className="truncate">
-                        {color} · {size} · {branchName(m.branch)}
-                      </span>
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {fDateTime(m.date)} {m.ref && `· ${m.ref}`} {m.note && `· ${m.note}`}
-                    </div>
-                  </div>
-                  <span className={cn("font-medium tabular", m.qty > 0 && "text-success")}>{m.qty > 0 ? `+${m.qty}` : m.qty}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Entradas, traspasos y ajustes                                        */
-/* ------------------------------------------------------------------ */
-const MOVE_META = {
-  entrada: { label: "Entrada de mercancía", icon: PackagePlus, desc: "Registra lo que llegó del proveedor, por color y talla." },
-  traspaso: { label: "Traspaso", icon: ArrowLeftRight, desc: "Mueve piezas entre sucursales." },
-  ajuste: { label: "Ajuste", icon: SlidersHorizontal, desc: "Corrige por conteo físico, merma o prenda dañada." },
-};
-
-function StockMoveDialog({ product, kind }: { product: Product; kind: "entrada" | "traspaso" | "ajuste" }) {
-  const moveStock = useErp((s) => s.moveStock);
-  const transferStock = useErp((s) => s.transferStock);
-  const branches = useActiveBranches();
-  const warehouse = useWarehouse();
-  const branchName = useBranchName();
+  const wholesale = useWholesaleEnabled();
+  const token = useErp((s) => s.business?.catalogToken);
   const [open, setOpen] = useState(false);
-  const [branch, setBranch] = useState<BranchId>((warehouse ?? branches[0])?.id ?? "");
-  const [to, setTo] = useState<BranchId>(branches.find((b) => b.id !== (warehouse ?? branches[0])?.id)?.id ?? "");
-  const [qty, setQty] = useState<QtyMap>({});
-  const [ref, setRef] = useState("");
-  const [sign, setSign] = useState<1 | -1>(-1);
-  const [saving, setSaving] = useState(false);
-  const total = Object.values(qty).reduce((a, b) => a + b, 0);
-  const meta = MOVE_META[kind];
-  const Icon = meta.icon;
+  const [infos, setInfos] = useState<CatalogInfo[]>([]);
+  const [busy, setBusy] = useState<CatalogKind | "token" | null>(null);
+  const [copied, setCopied] = useState<CatalogKind | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const kinds: CatalogKind[] = wholesale ? ["menudeo", "mayoreo"] : ["menudeo"];
 
-  const submit = async () => {
-    const entries = Object.entries(qty)
-      .filter(([, v]) => v > 0)
-      .map(([key, v]) => ({ variantKey: key, qty: v }));
-    if (!entries.length) return toast.error("Captura al menos una pieza");
-    if (kind === "traspaso" && branch === to) return toast.error("Elige sucursales distintas");
-    setSaving(true);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    loadCatalogs()
+      .then((rows) => live && setInfos(rows))
+      .catch((e) => live && toast.error(errorMessage(e)));
+    return () => {
+      live = false;
+    };
+  }, [open]);
+
+  const download = async (kind: CatalogKind) => {
+    setBusy(kind);
     try {
-      if (kind === "entrada") {
-        await moveStock(entries, branch, "entrada", { ref: ref.trim() || undefined, note: product.brand ? `Proveedor ${product.brand}` : undefined });
-        toast.success(`+${total} piezas en ${branchName(branch)}`);
-      } else if (kind === "traspaso") {
-        await transferStock(entries, branch, to);
-        toast.success(`${total} piezas traspasadas de ${branchName(branch)} a ${branchName(to)}`);
-      } else {
-        await moveStock(
-          entries.map((e) => ({ ...e, qty: e.qty * sign })),
-          branch,
-          "ajuste",
-          { note: ref || (sign < 0 ? "Merma / conteo físico" : "Conteo físico") },
-        );
-        toast.success(`Ajuste de ${sign > 0 ? "+" : "−"}${total} piezas en ${branchName(branch)}`);
-      }
+      window.location.assign(await catalogPdfUrl(kind)); // la URL firmada trae Content-Disposition: attachment
+      setInfos(await loadCatalogs());
     } catch (e) {
-      return toast.error(errorMessage(e));
+      toast.error(errorMessage(e));
     } finally {
-      setSaving(false);
+      setBusy(null);
     }
-    setQty({});
-    setRef("");
-    setOpen(false);
+  };
+  const copy = async (kind: CatalogKind) => {
+    try {
+      await navigator.clipboard.writeText(catalogLink(token!, kind));
+      setCopied(kind);
+      setTimeout(() => setCopied(null), 1800);
+    } catch {
+      toast.error("No se pudo copiar; selecciona el enlace y cópialo a mano");
+    }
+  };
+  const renew = async () => {
+    setBusy("token");
+    try {
+      await regenerateCatalogToken();
+      toast.success("Enlace nuevo generado; el anterior ya no sirve");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(null);
+      setConfirming(false);
+    }
   };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant={kind === "entrada" ? "default" : "outline"} size="sm" disabled={kind === "traspaso" && branches.length < 2}>
-          <Icon /> {meta.label}
+        <Button variant="outline">
+          <BookOpen /> Catálogo
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>
-            {meta.label} · {product.name}
-          </DialogTitle>
-          <DialogDescription>{meta.desc}</DialogDescription>
+          <DialogTitle>Catálogo</DialogTitle>
+          <DialogDescription>
+            Entran los productos activos con foto y piezas en el almacén; de cada uno, solo las tallas y colores que tienen piezas.
+          </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="grid gap-1.5">
-              <Label className="text-xs">{kind === "traspaso" ? "Desde" : "Sucursal"}</Label>
-              <Select
-                value={branch}
-                onValueChange={(v) => {
-                  setBranch(v as BranchId);
-                  if (v === to) setTo(branches.find((b) => b.id !== v)?.id ?? "");
-                  setQty({});
-                }}
-              >
-                <SelectTrigger className="w-44">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {branches.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>
-                      {b.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {kind === "traspaso" && (
-              <div className="grid gap-1.5">
-                <Label className="text-xs">Hacia</Label>
-                <Select value={to} onValueChange={(v) => setTo(v as BranchId)}>
-                  <SelectTrigger className="w-44">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {branches
-                      .filter((b) => b.id !== branch)
-                      .map((b) => (
-                        <SelectItem key={b.id} value={b.id}>
-                          {b.name}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+        <div className="flex flex-col gap-3">
+          {kinds.map((kind) => {
+            const info = infos.find((i) => i.kind === kind);
+            return (
+              <div key={kind} className="flex flex-col gap-3 rounded-xl border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium">{kind === "menudeo" ? "Menudeo" : "Mayoreo"}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {info ? `${info.products} ${info.products === 1 ? "producto" : "productos"} · generado ${fDateTime(info.generatedAt)}` : "Aún no se genera; se crea al descargar."}
+                    </div>
+                  </div>
+                  <Button size="sm" disabled={busy !== null} onClick={() => void download(kind)}>
+                    {busy === kind ? <Loader2 className="animate-spin" /> : <FileDown />} Descargar PDF
+                  </Button>
+                </div>
+                {token && (
+                  <div className="flex items-center gap-2">
+                    <Input readOnly value={catalogLink(token, kind)} onFocus={(e) => e.currentTarget.select()} className="h-8 text-xs" aria-label={`Enlace público de ${kind}`} />
+                    <Button variant="outline" size="sm" onClick={() => void copy(kind)}>
+                      {copied === kind ? <Check /> : <Copy />}
+                      {copied === kind ? "Copiado" : "Copiar"}
+                    </Button>
+                  </div>
+                )}
               </div>
-            )}
-            {kind === "ajuste" && (
-              <div className="flex gap-1.5">
-                <Button size="sm" variant={sign < 0 ? "default" : "outline"} onClick={() => setSign(-1)}>
-                  Restar
-                </Button>
-                <Button size="sm" variant={sign > 0 ? "default" : "outline"} onClick={() => setSign(1)}>
-                  Sumar
-                </Button>
-              </div>
-            )}
-            {kind !== "traspaso" && (
-              <div className="grid min-w-40 flex-1 gap-1.5">
-                <Label className="text-xs">{kind === "entrada" ? "Orden de compra / factura" : "Motivo"}</Label>
-                <Input value={ref} onChange={(e) => setRef(e.target.value)} placeholder={kind === "entrada" ? "OC-2231" : "Prenda dañada"} />
-              </div>
-            )}
-          </div>
-          <VariantQtyGrid
-            product={product}
-            branch={branch}
-            qty={qty}
-            onChange={(k, v) => setQty({ ...qty, [k]: v })}
-            mode={kind === "entrada" || (kind === "ajuste" && sign > 0) ? "in" : "out"}
-          />
+            );
+          })}
+          <p className="text-xs text-muted-foreground">El PDF se actualiza solo cuando cambian precios, fotos o existencias.</p>
         </div>
-        <DialogFooter>
-          <span className="mr-auto self-center text-sm text-muted-foreground">{total} piezas</span>
-          <Button disabled={saving} onClick={() => void submit()}>Registrar</Button>
-        </DialogFooter>
+        {owner && token && (
+          <DialogFooter className="items-center sm:justify-between">
+            <span className="text-xs text-muted-foreground">Un enlace nuevo invalida el anterior y los QR de los PDF ya impresos.</span>
+            {confirming ? (
+              <div className="flex gap-2">
+                <Button variant="destructive" size="sm" disabled={busy !== null} onClick={() => void renew()}>
+                  <RefreshCw className={busy === "token" ? "animate-spin" : undefined} /> Sí, regenerar
+                </Button>
+                <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => setConfirming(false)}>
+                  Cancelar
+                </Button>
+              </div>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
+                <RefreshCw /> Regenerar link
+              </Button>
+            )}
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

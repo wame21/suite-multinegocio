@@ -13,9 +13,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { CountUp } from "@/components/count-up";
 import { ChannelBadge, EmptyState, PageHeader, StatusBadge } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { SalesDocument } from "@/components/sales-document";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,6 +59,7 @@ export default function PedidoDetalle() {
   const businessName = useBusinessName();
   const branchName = useBranchName();
   const [showDoc, setShowDoc] = useState(false);
+  const reveal = useReveal<HTMLDivElement>(80);
 
   if (!order) {
     return <EmptyState icon={FileText} title="Pedido no encontrado" />;
@@ -135,7 +138,7 @@ export default function PedidoDetalle() {
         </div>
       )}
 
-      <div className="grid gap-4 print:hidden xl:grid-cols-[1fr_360px]">
+      <div className="rise-stagger grid gap-4 print:hidden xl:grid-cols-[1fr_360px]" {...reveal}>
         <div className="flex min-w-0 flex-col gap-4">
           <Card>
             <CardContent className="flex flex-col gap-5">
@@ -233,9 +236,9 @@ export default function PedidoDetalle() {
               {order.discount > 0 && <Row label="Descuento" value={`−${mxn(order.discount)}`} />}
               <Row label="Envío" value={order.shipping ? mxn(order.shipping) : "—"} />
               <Separator className="my-1" />
-              <Row label="Total" value={mxn(order.total)} strong />
-              <Row label="Pagado" value={mxn(paid)} />
-              <Row label="Saldo" value={mxn(balance)} className={balance > 0 ? "text-warning" : ""} />
+              <Row label="Total" value={<CountUp value={order.total} format={mxn} delay={150} />} strong />
+              <Row label="Pagado" value={<CountUp value={paid} format={mxn} delay={150} />} />
+              <Row label="Saldo" value={<CountUp value={balance} format={mxn} delay={150} />} className={balance > 0 ? "text-warning" : ""} />
               {owner && (
                 <div className="mt-3 flex flex-col gap-1 rounded-lg bg-muted/60 p-3 text-xs">
                   <div className="mb-1 font-medium text-foreground">Rentabilidad del pedido</div>
@@ -492,7 +495,7 @@ function CancelDialog({ order }: { order: Order }) {
   );
 }
 
-function Row({ label, value, strong, className }: { label: string; value: string; strong?: boolean; className?: string }) {
+function Row({ label, value, strong, className }: { label: string; value: ReactNode; strong?: boolean; className?: string }) {
   return (
     <div className={cn("flex items-center justify-between gap-3", strong ? "font-semibold" : "text-muted-foreground", className)}>
       <span>{label}</span>

@@ -193,6 +193,8 @@
   }
   html {
     @apply font-sans;
+    /* Reserva el carril de la barra vertical: si aparece/desaparece (pestañas con más o menos renglones) el contenido centrado no brinca. */
+    scrollbar-gutter: stable;
   }
 }
 
@@ -239,5 +241,101 @@
     width: 100%;
     box-shadow: none !important;
     border: none !important;
+  }
+}
+
+/*
+ * Entrada "que se construye" (prueba en el panel de boutique): cada hijo de .rise-stagger sube y aparece 70 ms
+ * después del anterior; --rise-base retrasa una fila entera. Las barras .share-fill crecen de izquierda a derecha.
+ */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.rise-in,
+.rise-stagger > * {
+  /* backwards: oculto durante su espera y, al terminar, sin transform residual que rompa el vidrio de adentro. */
+  animation: rise-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--rise-base, 0ms) + var(--rise-n, 0) * 70ms);
+}
+.rise-stagger > :nth-child(1) { --rise-n: 0; }
+.rise-stagger > :nth-child(2) { --rise-n: 1; }
+.rise-stagger > :nth-child(3) { --rise-n: 2; }
+.rise-stagger > :nth-child(4) { --rise-n: 3; }
+.rise-stagger > :nth-child(5) { --rise-n: 4; }
+.rise-stagger > :nth-child(6) { --rise-n: 5; }
+.rise-stagger > :nth-child(7) { --rise-n: 6; }
+.rise-stagger > :nth-child(8) { --rise-n: 7; }
+.rise-stagger > :nth-child(9) { --rise-n: 8; }
+.rise-stagger > :nth-child(10) { --rise-n: 9; }
+.rise-stagger > :nth-child(11) { --rise-n: 10; }
+.rise-stagger > :nth-child(n + 12) { --rise-n: 11; }
+/* La tarjeta cuya tabla se escribe (data-write) no sube además: entran sus renglones. */
+.rise-stagger > :has([data-write]) {
+  animation: none;
+}
+/*
+ * La pestaña que entra (TabsContent tras un cambio) no espera el retraso de carga del Tabs; un grupo .rise-stagger directo
+ * escalona a sus hijos tras los bloques previos, sin subir en bloque.
+ */
+[data-slot="tabs-content"].rise-stagger {
+  --rise-base: 0ms;
+}
+[data-slot="tabs-content"].rise-stagger > .rise-stagger {
+  animation: none;
+  --rise-base: calc(var(--rise-n) * 70ms);
+}
+.rise-stagger .share-fill {
+  transform-origin: left;
+  animation: grow-x 1s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--rise-base, 0ms) + 350ms);
+}
+/* Un bloque con useReveal que aún no se ve espera en pausa (y oculto, por el fill backwards) hasta entrar a la vista. */
+[data-reveal="pending"].rise-in,
+[data-reveal="pending"].rise-stagger > *,
+[data-reveal="pending"].rise-stagger .share-fill {
+  animation-play-state: paused;
+}
+/*
+ * Tabla que "se escribe" al cambiar de vista (TableBody animateKey): cada celda se descubre de izquierda a derecha
+ * mientras aparece, 30 ms después del renglón anterior; del renglón 15 en adelante ya no se acumula retraso.
+ */
+@keyframes write-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+}
+[data-write] > tr > td {
+  animation: write-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--write-n, 0) * 30ms);
+}
+[data-write] > tr:nth-child(2) { --write-n: 1; }
+[data-write] > tr:nth-child(3) { --write-n: 2; }
+[data-write] > tr:nth-child(4) { --write-n: 3; }
+[data-write] > tr:nth-child(5) { --write-n: 4; }
+[data-write] > tr:nth-child(6) { --write-n: 5; }
+[data-write] > tr:nth-child(7) { --write-n: 6; }
+[data-write] > tr:nth-child(8) { --write-n: 7; }
+[data-write] > tr:nth-child(9) { --write-n: 8; }
+[data-write] > tr:nth-child(10) { --write-n: 9; }
+[data-write] > tr:nth-child(11) { --write-n: 10; }
+[data-write] > tr:nth-child(12) { --write-n: 11; }
+[data-write] > tr:nth-child(13) { --write-n: 12; }
+[data-write] > tr:nth-child(14) { --write-n: 13; }
+[data-write] > tr:nth-child(n + 15) { --write-n: 14; }
+@media (prefers-reduced-motion: reduce) {
+  .rise-in,
+  .rise-stagger > *,
+  .rise-stagger .share-fill,
+  [data-write] > tr > td {
+    animation: none;
   }
 }

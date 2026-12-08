@@ -3,6 +3,7 @@
 import {
   AlertTriangle,
   Ban,
+  ChevronDown,
   ChevronLeft,
   CreditCard,
   Hourglass,
@@ -18,33 +19,27 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
+import { Collapsible } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandLockup, BrandMark } from "@/components/brand";
 import { PaymentInfo } from "@/components/payment-info";
+import { ScreenSkeleton, SidebarSkeleton } from "@/components/screen-skeleton";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { canOpen, homeFor, navFor, pathMatches } from "@/lib/access";
 import { KIND_LABEL } from "@/lib/constants";
 import { mxn } from "@/lib/format";
 import { amountDue, dueLabel, graceNotice, isBlocked, needsPayment, STATE_LABELS } from "@/lib/membership";
-import { useBusinessName, useErp, useWholesaleEnabled } from "@/lib/store";
+import { ALL_TABLES, errorMessage, tablesFor, useBusinessName, useErp, useWholesaleEnabled } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 /** Rutas que se muestran sin el menú lateral ni la carga de datos. */
 const BARE_PATHS = ["/login", "/admin"];
-/** Cuenta del dueño (/negocios) y menú público del comensal (/m/...) tienen su propio marco. */
+/** Cuenta del dueño (/negocios), menú público del comensal (/m/...) y catálogo público (/c/...) tienen su propio marco. */
 const isBare = (pathname: string) =>
-  BARE_PATHS.includes(pathname) || pathname === "/negocios" || pathname.startsWith("/negocios/") || pathname.startsWith("/m/");
+  BARE_PATHS.includes(pathname) || pathname === "/negocios" || pathname.startsWith("/negocios/") || pathname.startsWith("/m/") || pathname.startsWith("/c/");
 
 const ROLE_NAME: Record<string, string> = { vendedor: "Vendedor", encargado: "Encargado", mesero: "Mesero", cajero: "Cajero", cocina: "Cocina" };
 
@@ -116,43 +111,69 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const kind = useErp((s) => s.kind);
   const wholesale = useWholesaleEnabled();
   const badges = useNavBadges();
+  // Solo lo que la persona abrió o cerró a mano; sin eso, cada categoría está abierta si contiene la pantalla actual.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
 
   return (
-    <nav className="flex flex-col gap-6">
-      {navFor(kind, role).map((group) => (
-        <div key={group.section} className="flex flex-col gap-1">
-          <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/70">
-            {group.section}
-          </div>
-          {group.items.filter((item) => wholesale || !item.wholesaleOnly).map((item) => {
-            const active = pathMatches(item.href, pathname);
-            const locked = item.ownerOnly && role !== "dueno";
-            const count = item.badge ? badges[item.badge] : 0;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                className={cn(
-                  "group flex h-11 items-center gap-3 rounded-[14px] px-3 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                  active && "bg-sidebar-primary/15 font-semibold text-sidebar-accent-foreground inset-ring inset-ring-sidebar-primary/45 hover:bg-sidebar-primary/20",
-                  locked && "opacity-50",
-                )}
-              >
-                <item.icon className={cn("size-[18px] shrink-0", active ? "text-gold" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80")} />
-                <span className="flex-1 truncate">{item.label}</span>
-                {locked ? (
-                  <Lock className="size-3.5 text-sidebar-foreground/40" />
-                ) : count > 0 ? (
-                  <span className="rounded-full bg-sidebar-primary/15 px-1.5 py-px text-[11px] font-medium tabular text-gold">
-                    {count}
-                  </span>
-                ) : null}
-              </Link>
-            );
-          })}
-        </div>
-      ))}
+    <nav className="flex flex-col gap-2">
+      {navFor(kind, role).map((group) => {
+        const items = group.items.filter((item) => wholesale || !item.wholesaleOnly);
+        const current = items.some((item) => pathMatches(item.href, pathname));
+        const open = toggled[group.section] ?? current;
+        const pending = items.reduce((sum, item) => sum + (item.badge && !(item.ownerOnly && role !== "dueno") ? badges[item.badge] : 0), 0);
+        return (
+          <Collapsible.Root
+            key={group.section}
+            open={open}
+            onOpenChange={(o) => setToggled((t) => ({ ...t, [group.section]: o }))}
+            className="flex flex-col gap-1"
+          >
+            <Collapsible.Trigger
+              className={cn(
+                "group/section flex h-9 items-center gap-2 rounded-[12px] px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                current && !open && "text-gold",
+              )}
+            >
+              <span className="flex-1 text-left">{group.section}</span>
+              {!open && pending > 0 && (
+                <span className="rounded-full bg-sidebar-primary/15 px-1.5 py-px text-[11px] font-medium normal-case tracking-normal tabular text-gold">
+                  {pending}
+                </span>
+              )}
+              <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]/section:-rotate-90 motion-reduce:transition-none" aria-hidden />
+            </Collapsible.Trigger>
+            <Collapsible.Content className="flex flex-col gap-1 overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down motion-reduce:animate-none">
+              {items.map((item) => {
+                const active = pathMatches(item.href, pathname);
+                const locked = item.ownerOnly && role !== "dueno";
+                const count = item.badge ? badges[item.badge] : 0;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={onNavigate}
+                    className={cn(
+                      "group flex h-11 items-center gap-3 rounded-[14px] px-3 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      active && "bg-sidebar-primary/15 font-semibold text-sidebar-accent-foreground inset-ring inset-ring-sidebar-primary/45 hover:bg-sidebar-primary/20",
+                      locked && "opacity-50",
+                    )}
+                  >
+                    <item.icon className={cn("size-[18px] shrink-0", active ? "text-gold" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80")} />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {locked ? (
+                      <Lock className="size-3.5 text-sidebar-foreground/40" />
+                    ) : count > 0 ? (
+                      <span className="rounded-full bg-sidebar-primary/15 px-1.5 py-px text-[11px] font-medium tabular text-gold">
+                        {count}
+                      </span>
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </Collapsible.Content>
+          </Collapsible.Root>
+        );
+      })}
     </nav>
   );
 }
@@ -183,24 +204,35 @@ function BusinessSelector({ onNavigate }: { onNavigate?: () => void }) {
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   const live = useErp((s) => s.live);
   const owner = useErp((s) => s.role === "dueno");
+  const profile = useErp((s) => s.profile);
+  const branches = useErp((s) => s.branches);
+  const branch = branches.find((b) => b.id === profile?.branch)?.short;
   return (
-    <div className="flex h-full flex-col gap-8 px-3 py-5 text-sidebar-foreground">
+    <div className="flex h-full flex-col gap-8 overflow-y-auto px-3 py-5 text-sidebar-foreground">
       {owner && <BusinessSelector onNavigate={onNavigate} />}
       <div className="px-2">
         <BrandLockup />
       </div>
       <NavLinks onNavigate={onNavigate} />
-      <div className="mt-auto rounded-xl border border-sidebar-border bg-sidebar-accent/60 p-3 text-xs">
-        <div className="flex items-center gap-2 font-medium text-sidebar-accent-foreground">
-          <span className="relative flex size-2">
-            {live && <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />}
-            <span className={cn("relative inline-flex size-2 rounded-full", live ? "bg-emerald-400" : "bg-amber-400")} />
-          </span>
-          {live ? "En línea" : "Reconectando…"}
+      <div className="mt-auto flex flex-col gap-3">
+        <div className="rounded-xl border border-sidebar-border bg-sidebar-accent/60 p-3 text-xs">
+          <div className="flex items-center gap-2 font-medium text-sidebar-accent-foreground">
+            <span className="relative flex size-2">
+              {live && <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />}
+              <span className={cn("relative inline-flex size-2 rounded-full", live ? "bg-emerald-400" : "bg-amber-400")} />
+            </span>
+            {live ? "En línea" : "Reconectando…"}
+          </div>
+          <p className="mt-1 text-sidebar-foreground/55">
+            {live ? "Ventas e inventario se actualizan en tiempo real entre sucursales." : "Los cambios de otros usuarios aparecerán al reconectar."}
+          </p>
         </div>
-        <p className="mt-1 text-sidebar-foreground/55">
-          {live ? "Ventas e inventario se actualizan en tiempo real entre sucursales." : "Los cambios de otros usuarios aparecerán al reconectar."}
-        </p>
+        {profile && (
+          <SidebarAccount
+            name={profile.name}
+            detail={owner ? "Dueño · acceso total" : branch ? `${ROLE_NAME[profile.role]} · ${branch}` : ROLE_NAME[profile.role]}
+          />
+        )}
       </div>
     </div>
   );
@@ -210,7 +242,7 @@ export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
   const dark = resolvedTheme === "dark";
   return (
-    <Button variant="ghost" size="icon" aria-label="Cambiar tema" onClick={() => setTheme(dark ? "light" : "dark")}>
+    <Button variant="outline" size="icon" className="size-11 shrink-0" aria-label="Cambiar tema" onClick={() => setTheme(dark ? "light" : "dark")}>
       {dark ? <Sun /> : <Moon />}
     </Button>
   );
@@ -226,44 +258,36 @@ export function AdminLink() {
   }, []);
   if (!admin) return null;
   return (
-    <Button asChild variant="outline" size="sm" aria-label="Administración">
+    <Button asChild variant="outline" className="h-11 w-full justify-start">
       <Link href="/admin">
-        <ShieldCheck /> <span className="hidden sm:inline">Administración</span>
+        <ShieldCheck /> Administración
       </Link>
     </Button>
   );
 }
 
-function UserMenu() {
-  const profile = useErp((s) => s.profile);
+/** Pie del menú lateral (sustituye a la barra superior): quién está en sesión, Administración, tema y cerrar sesión. */
+export function SidebarAccount({ name, detail }: { name: string; detail?: string }) {
   const signOut = useErp((s) => s.signOut);
-  const branches = useErp((s) => s.branches);
-  if (!profile) return null;
-  const owner = profile.role === "dueno";
-  const branch = branches.find((b) => b.id === profile.branch)?.short;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="h-9 gap-2 pl-1.5">
-          <span className="grid size-6 place-items-center rounded-full bg-gold text-[11px] font-semibold text-gold-foreground">
-            {profile.name.charAt(0).toUpperCase()}
-          </span>
-          <span className="hidden text-left leading-tight sm:block">
-            <span className="block text-xs font-medium">{profile.name}</span>
-            <span className="block text-[10px] text-muted-foreground">
-              {owner ? "Dueño · acceso total" : branch ? `${ROLE_NAME[profile.role]} · ${branch}` : ROLE_NAME[profile.role]}
-            </span>
-          </span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{profile.email}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void signOut()}>
+    <div className="flex flex-col gap-2.5 rounded-xl border border-sidebar-border bg-sidebar-accent/60 p-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gold text-xs font-semibold text-gold-foreground">
+          {name.charAt(0).toUpperCase()}
+        </span>
+        <div className="min-w-0 leading-tight">
+          <div className="truncate text-[13px] font-semibold">{name}</div>
+          {detail && <div className="truncate text-[11px] text-sidebar-foreground/60">{detail}</div>}
+        </div>
+      </div>
+      <AdminLink />
+      <div className="flex gap-2">
+        <ThemeToggle />
+        <Button variant="outline" className="h-11 flex-1" onClick={() => void signOut()}>
           <LogOut /> Cerrar sesión
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -359,10 +383,9 @@ function DataGate({ children }: { children: ReactNode }) {
 
   if (status === "loading" || toOwnerHome || toRoleHome) {
     return (
-      <FullScreen>
-        <BrandMark className="size-14 animate-pulse text-xl" />
-        <p className="text-sm text-muted-foreground">Cargando tu negocio…</p>
-      </FullScreen>
+      <ShellFrame sidebar={() => <SidebarSkeleton />} brand={<BrandMark className="size-7 text-xs" />} ready={false}>
+        <ScreenSkeleton />
+      </ShellFrame>
     );
   }
 
@@ -465,18 +488,22 @@ function DataGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** Marco con menú lateral (fijo en escritorio, cajón en celular) y barra superior; lo usan el negocio y la cuenta del dueño. */
+/**
+ * Marco con menú lateral (fijo en escritorio, cajón en celular); lo usan el negocio y la cuenta del dueño. Sin barra superior:
+ * cuenta, tema y cerrar sesión viven al pie del menú. En celular queda solo una barra mínima para abrir el cajón.
+ */
 export function ShellFrame({
   sidebar,
   brand,
-  actions,
   notice,
+  ready,
   children,
 }: {
   sidebar: (onNavigate?: () => void) => ReactNode;
   brand: ReactNode;
-  actions: ReactNode;
   notice?: ReactNode;
+  /** `data-ready` del main: la pantalla ya tiene sus datos (señal estable para medir). */
+  ready?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -488,10 +515,10 @@ export function ShellFrame({
       <div className="lg:pl-[17.5rem]">
         <div className="sticky top-0 z-20 print:hidden">
           {notice}
-          <header className="mx-3 mt-3 flex h-14 items-center gap-3 rounded-[20px] border border-(--glass-edge) bg-card bg-(image:--glass-sheen) px-3 shadow-(--glass-shadow) backdrop-blur-[28px] backdrop-saturate-[1.85] md:px-4 lg:ml-0">
+          <header className="mx-3 mt-3 flex h-14 items-center gap-3 rounded-[20px] border border-(--glass-edge) bg-card bg-(image:--glass-sheen) px-3 shadow-(--glass-shadow) backdrop-blur-[28px] backdrop-saturate-[1.85] md:px-4 lg:hidden">
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menú">
+                <Button variant="ghost" size="icon" aria-label="Abrir menú">
                   <Menu />
                 </Button>
               </SheetTrigger>
@@ -500,11 +527,10 @@ export function ShellFrame({
                 {sidebar(() => setOpen(false))}
               </SheetContent>
             </Sheet>
-            <div className="flex min-w-0 items-center gap-2 lg:hidden">{brand}</div>
-            <div className="ml-auto flex items-center gap-1.5">{actions}</div>
+            <div className="flex min-w-0 items-center gap-2">{brand}</div>
           </header>
         </div>
-        <main className="mx-auto w-full max-w-[1400px] px-4 py-6 md:px-6 md:py-8">{children}</main>
+        <main data-ready={ready} className="mx-auto w-full max-w-[1400px] px-4 py-6 md:px-6 md:py-8">{children}</main>
       </div>
     </div>
   );
@@ -518,35 +544,55 @@ const OWNER_ONLY = navFor("boutique", "dueno")
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const role = useErp((s) => s.role);
-  const kind = useErp((s) => s.kind);
-  const businessName = useBusinessName();
-  const locked = kind === "boutique" && role !== "dueno" && OWNER_ONLY.some((p) => pathname.startsWith(p));
-
   if (isBare(pathname)) return <>{children}</>;
-
   return (
     <DataGate>
       <AccentTheme />
-      <ShellFrame
-        sidebar={(onNavigate) => <SidebarBody onNavigate={onNavigate} />}
-        notice={<MembershipNotice />}
-        brand={
-          <>
-            <BrandMark className="size-7 text-xs" />
-            <span className="truncate font-display text-base font-bold uppercase tracking-[0.08em]">{businessName}</span>
-          </>
-        }
-        actions={
-          <>
-            <AdminLink />
-            <ThemeToggle />
-            <UserMenu />
-          </>
-        }
-      >
-        {locked ? <Restricted /> : children}
-      </ShellFrame>
+      <BusinessShell>{children}</BusinessShell>
     </DataGate>
+  );
+}
+
+/** Pide las tablas de la pantalla actual y, ya pintada, precarga el resto en un rato libre; mientras tanto, esqueleto. */
+function BusinessShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const role = useErp((s) => s.role);
+  const kind = useErp((s) => s.kind);
+  const ensure = useErp((s) => s.ensure);
+  const businessName = useBusinessName();
+  const locked = kind === "boutique" && role !== "dueno" && OWNER_ONLY.some((p) => pathname.startsWith(p));
+  const tables = tablesFor(kind, pathname);
+  const ready = useErp((s) => locked || tables.every((t) => s.loaded[t]));
+
+  useEffect(() => {
+    let current = true;
+    const prefetch = () => void ensure(ALL_TABLES).catch(() => {});
+    ensure(tables).then(
+      () => {
+        if ("requestIdleCallback" in window) requestIdleCallback(prefetch);
+        else setTimeout(prefetch, 200);
+      },
+      // La pantalla no puede pintarse sin sus tablas: misma pantalla de error (con Reintentar) que la carga inicial
+      (e) => current && useErp.setState({ status: "error", error: errorMessage(e) }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [ensure, tables]);
+
+  return (
+    <ShellFrame
+      sidebar={(onNavigate) => <SidebarBody onNavigate={onNavigate} />}
+      notice={<MembershipNotice />}
+      ready={ready}
+      brand={
+        <>
+          <BrandMark className="size-7 text-xs" />
+          <span className="truncate font-display text-base font-bold uppercase tracking-[0.08em]">{businessName}</span>
+        </>
+      }
+    >
+      {locked ? <Restricted /> : ready ? children : <ScreenSkeleton />}
+    </ShellFrame>
   );
 }

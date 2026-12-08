@@ -2,8 +2,10 @@
 
 import { Download, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { FinanceBars } from "@/components/charts";
+import { FinanceBars } from "@/components/charts-lazy";
+import { CountUp } from "@/components/count-up";
 import { change, KpiCard, PageHeader, PeriodSelect, ShareBar } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -13,6 +15,7 @@ import { mxn, pct } from "@/lib/format";
 import { periodRange, type Period } from "@/lib/metrics";
 import { lastMonthsRange, monthlyRows, sumBy } from "@/lib/owner";
 import type { ExpenseCategory } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useOwner } from "../_components/owner-shell";
 import { useOverview } from "../_components/use-overview";
 
@@ -34,8 +37,8 @@ export default function NegociosFinanzasPage() {
   const [filter, setFilter] = useState("todos");
   const range = useMemo(() => periodRange(period).cur, [period]);
   const six = useMemo(() => lastMonthsRange(6), []);
-  const overview = useOverview(range.from, range.to);
-  const history = useOverview(six.from, six.to);
+  const { data: overview, loading, dataKey } = useOverview(range.from, range.to);
+  const history = useOverview(six.from, six.to).data;
 
   const ids = filter === "todos" ? null : [filter];
   const rows = overview?.businesses.filter((b) => !ids || ids.includes(b.id)) ?? [];
@@ -44,6 +47,9 @@ export default function NegociosFinanzasPage() {
   const categories = overview ? sumBy(overview.expenseCategories, "category", ids) : [];
   const waiting = businesses?.filter((b) => b.state === "revision" || b.state === "rechazada") ?? [];
   const margin = (profit: number, revenue: number) => (revenue ? pct(profit / revenue) : "—");
+  const revealKpis = useReveal<HTMLDivElement>(80);
+  const revealCharts = useReveal<HTMLDivElement>(240);
+  const revealTable = useReveal<HTMLDivElement>(400);
 
   return (
     <>
@@ -52,6 +58,11 @@ export default function NegociosFinanzasPage() {
         description="Todos tus negocios activos."
         actions={
           <>
+            {loading && (
+              <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" /> Actualizando…
+              </span>
+            )}
             <Select value={filter} onValueChange={setFilter}>
               <SelectTrigger className="h-9 w-48 bg-card" aria-label="Negocio">
                 <SelectValue />
@@ -72,14 +83,15 @@ export default function NegociosFinanzasPage() {
       {!overview || !history ? (
         <Loader2 className="mx-auto mt-24 animate-spin text-muted-foreground" />
       ) : (
-        <div className="grid gap-4">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard label="Ingresos" value={mxn(total.revenue)} delta={change(total.revenue, sum((b) => b.prevRevenue))} deltaLabel="vs. periodo anterior" />
-            <KpiCard label="Costo de lo vendido" value={mxn(total.cogs)} hint={`Mercancía e insumos · ${margin(total.cogs, total.revenue)}`} />
-            <KpiCard label="Gastos de operación" value={mxn(total.spent)} hint={`${margin(total.spent, total.revenue)} de los ingresos`} />
-            <KpiCard label="Utilidad operativa" value={mxn(total.profit)} hint={`margen ${margin(total.profit, total.revenue)}`} accent />
+        // Atenuado mientras llegan los datos del periodo nuevo: lo que se ve aún es del anterior.
+        <div aria-busy={loading} className={cn("grid gap-4 transition-opacity", loading && "opacity-60")}>
+          <div className="rise-stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4" {...revealKpis}>
+            <KpiCard label="Ingresos" value={<CountUp value={total.revenue} format={mxn} delay={80} />} delta={change(total.revenue, sum((b) => b.prevRevenue))} deltaLabel="vs. periodo anterior" />
+            <KpiCard label="Costo de lo vendido" value={<CountUp value={total.cogs} format={mxn} delay={150} />} hint={`Mercancía e insumos · ${margin(total.cogs, total.revenue)}`} />
+            <KpiCard label="Gastos de operación" value={<CountUp value={total.spent} format={mxn} delay={220} />} hint={`${margin(total.spent, total.revenue)} de los ingresos`} />
+            <KpiCard label="Utilidad operativa" value={<CountUp value={total.profit} format={mxn} delay={290} />} hint={`margen ${margin(total.profit, total.revenue)}`} accent />
           </div>
-          <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+          <div className="rise-stagger grid gap-4 lg:grid-cols-[2fr_1fr]" {...revealCharts}>
             <Card className="gap-4 px-4">
               <h2 className="font-semibold">Ingresos contra gastos · últimos 6 meses</h2>
               <FinanceBars data={monthlyRows(history.byMonth, 6, ids)} />
@@ -88,11 +100,11 @@ export default function NegociosFinanzasPage() {
               <h2 className="font-semibold">Gastos por categoría</h2>
               {categories.length === 0 && <p className="text-sm text-muted-foreground">Sin gastos en el periodo.</p>}
               {categories.map((c) => (
-                <ShareBar key={c.key} label={EXPENSE_LABEL[c.key as ExpenseCategory] ?? c.key} value={mxn(c.amount)} share={c.amount / categories[0].amount} color="var(--ch-tienda)" />
+                <ShareBar key={c.key} label={EXPENSE_LABEL[c.key as ExpenseCategory] ?? c.key} value={<CountUp value={c.amount} format={mxn} delay={310} />} share={c.amount / categories[0].amount} color="var(--ch-tienda)" />
               ))}
             </Card>
           </div>
-          <Card className="gap-3 px-0">
+          <Card className="rise-in gap-3 px-0" {...revealTable}>
             <div className="flex items-center justify-between px-4">
               <h2 className="font-semibold">Por negocio</h2>
               <Button
@@ -108,22 +120,23 @@ export default function NegociosFinanzasPage() {
                 <Download /> Exportar CSV
               </Button>
             </div>
-            <Table>
+            <Table className="min-w-[56rem] table-fixed">
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-4">Negocio</TableHead>
-                  <TableHead>Giro</TableHead>
-                  <TableHead className="text-right">Ingresos</TableHead>
-                  <TableHead className="text-right">Costo</TableHead>
-                  <TableHead className="text-right">Gastos</TableHead>
-                  <TableHead className="text-right">Utilidad</TableHead>
-                  <TableHead className="pr-4 text-right">Margen</TableHead>
+                  <TableHead className="w-48">Giro</TableHead>
+                  <TableHead className="w-28 text-right">Ingresos</TableHead>
+                  <TableHead className="w-28 text-right">Costo</TableHead>
+                  <TableHead className="w-28 text-right">Gastos</TableHead>
+                  <TableHead className="w-28 text-right">Utilidad</TableHead>
+                  <TableHead className="w-24 pr-4 text-right">Margen</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              {/* Se escribe al llegar los datos del periodo nuevo (dataKey, no `period`) y al cambiar el filtro por negocio. */}
+              <TableBody animateKey={`${dataKey}|${filter}`}>
                 {rows.map((b) => (
                   <TableRow key={b.id}>
-                    <TableCell className="pl-4 font-medium">{b.name}</TableCell>
+                    <TableCell className="truncate pl-4 font-medium">{b.name}</TableCell>
                     <TableCell>{KIND_LABEL[b.kind]}</TableCell>
                     <TableCell className="text-right tabular">{mxn(b.revenue)}</TableCell>
                     <TableCell className="text-right tabular">{mxn(b.cogs)}</TableCell>

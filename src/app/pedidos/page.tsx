@@ -4,7 +4,10 @@ import { Clock, PackageCheck, Plus, Search, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { CountUp } from "@/components/count-up";
 import { ChannelBadge, KpiCard, PageHeader, StatusBadge } from "@/components/erp";
+import { FilterChips } from "@/components/filter-chips";
+import { useReveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -60,6 +63,8 @@ export default function PedidosPage() {
       .filter((o) => (term ? `${o.folio} ${o.customerName} ${o.shippingInfo?.tracking ?? ""}`.toLowerCase().includes(term) : true))
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [orders, tab, channel, q]);
+  const revealKpis = useReveal<HTMLDivElement>(80);
+  const revealTable = useReveal<HTMLDivElement>(240);
 
   return (
     <>
@@ -75,14 +80,14 @@ export default function PedidosPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Pendientes de pago" value={num(stats.pending.n)} hint={<span>{mxn(stats.pending.amount)} por confirmar</span>} icon={Clock} />
-        <KpiCard label="Pagados · por enviar" value={num(stats.toShip)} hint="prepara y genera guía" icon={PackageCheck} accent />
-        <KpiCard label="Apartados con anticipo" value={num(stats.layaway.n)} hint={<span>saldo {mxn(stats.layaway.balance)}</span>} icon={Wallet} />
-        <KpiCard label="En camino" value={num(stats.shipped)} hint="con número de guía" icon={Truck} />
+      <div className="rise-stagger grid grid-cols-2 gap-3 lg:grid-cols-4" {...revealKpis}>
+        <KpiCard label="Pendientes de pago" value={<CountUp value={stats.pending.n} format={num} delay={80} />} hint={<span>{mxn(stats.pending.amount)} por confirmar</span>} icon={Clock} />
+        <KpiCard label="Pagados · por enviar" value={<CountUp value={stats.toShip} format={num} delay={150} />} hint="prepara y genera guía" icon={PackageCheck} accent />
+        <KpiCard label="Apartados con anticipo" value={<CountUp value={stats.layaway.n} format={num} delay={220} />} hint={<span>saldo {mxn(stats.layaway.balance)}</span>} icon={Wallet} />
+        <KpiCard label="En camino" value={<CountUp value={stats.shipped} format={num} delay={290} />} hint="con número de guía" icon={Truck} />
       </div>
 
-      <Card className="mt-4 gap-0 py-0">
+      <Card className="rise-in mt-4 gap-0 py-0" {...revealTable}>
         <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setLimit(40); }}>
             <TabsList className="flex-wrap group-data-horizontal/tabs:h-auto">
@@ -98,39 +103,35 @@ export default function PedidosPage() {
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Folio, cliente o guía…" className="h-9 pl-8" />
           </div>
         </div>
-        <div className="flex flex-wrap gap-1.5 border-b px-4 py-3">
-          <button
-            onClick={() => setChannel("all")}
-            className={cn("rounded-full border px-3 py-1 text-xs transition-colors", channel === "all" ? "border-foreground bg-foreground text-background" : "hover:bg-muted")}
-          >
-            Todos los canales
-          </button>
-          {channels.map((c) => (
-            <button
-              key={c}
-              onClick={() => setChannel(c)}
-              className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors", channel === c ? "border-foreground bg-foreground text-background" : "hover:bg-muted")}
-            >
-              <span className="size-2 rounded-full" style={{ background: CHANNEL_COLOR[c] }} />
-              {CHANNEL_LABEL[c]}
-            </button>
-          ))}
-        </div>
+        <FilterChips
+          className="border-b px-4 py-3"
+          value={channel}
+          onChange={setChannel}
+          options={[
+            { value: "all", label: "Todos los canales" },
+            ...channels.map((c) => ({
+              value: c,
+              label: CHANNEL_LABEL[c],
+              icon: <span className="size-2 rounded-full" style={{ background: CHANNEL_COLOR[c] }} />,
+            })),
+          ]}
+        />
 
-        <Table>
+        {/* Anchos fijos: con el layout automático las columnas se recalculaban (y brincaban) con cada filtro. */}
+        <Table className="min-w-[60rem] table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-4">Folio</TableHead>
-              <TableHead>Fecha</TableHead>
+              <TableHead className="w-24 pl-4">Folio</TableHead>
+              <TableHead className="w-40">Fecha</TableHead>
               <TableHead>Cliente</TableHead>
-              <TableHead>Canal</TableHead>
-              <TableHead className="text-right">Piezas</TableHead>
-              <TableHead className="text-right">Total</TableHead>
-              <TableHead className="text-right">Saldo</TableHead>
-              <TableHead className="pr-4">Estado</TableHead>
+              <TableHead className="w-32">Canal</TableHead>
+              <TableHead className="w-20 text-right">Piezas</TableHead>
+              <TableHead className="w-28 text-right">Total</TableHead>
+              <TableHead className="w-28 text-right">Saldo</TableHead>
+              <TableHead className="w-28 pr-4">Estado</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody animateKey={`${tab}|${channel}`}>
             {filtered.slice(0, limit).map((o) => {
               const balance = orderBalance(o);
               return (

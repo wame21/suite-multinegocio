@@ -33,8 +33,6 @@ const forge = (role) => {
 };
 
 const req = (path, { headers, ...init } = {}) => fetch(base + path, { redirect: "manual", ...init, headers }).then(async (r) => ({ r, text: await r.text() }));
-const json = (body) => ({ method: "POST", headers: { "content-type": "application/json", apikey: pub }, body: JSON.stringify(body) });
-const authError = (t) => { try { return JSON.parse(t).error_code; } catch { return undefined; } };
 
 let failed = 0;
 const check = async (name, fn) => {
@@ -84,17 +82,7 @@ for (const [label, headers] of [
   });
 }
 
-// 3. Sin captcha no hay inicio de sesión ni registro (el correo mal formado evita crear cuenta aunque el captcha faltara).
-await check("inicio de sesión sin captcha rechazado", async () => {
-  const { text } = await req("/auth/v1/token?grant_type=password", json({ email: "no-existe@example.invalid", password: "Clave-falsa-123" }));
-  return authError(text) === "captcha_failed" ? undefined : `error_code=${authError(text)}`;
-});
-await check("registro sin captcha rechazado", async () => {
-  const { text } = await req("/auth/v1/signup", json({ email: "no-es-un-correo", password: "Clave-falsa-123" }));
-  return authError(text) === "captcha_failed" ? undefined : `error_code=${authError(text)}`;
-});
-
-// 4. Cabeceras de seguridad y de información.
+// 3. Cabeceras de seguridad y de información.
 await check("cabeceras de seguridad en /login", async () => {
   const { r } = await req("/login");
   const miss = ["content-security-policy", "x-frame-options", "x-content-type-options", "referrer-policy", "permissions-policy"].filter((h) => !r.headers.has(h));
@@ -106,7 +94,7 @@ if (base.startsWith("https://")) {
   await check("HSTS presente (https)", async () => ((await req("/login")).r.headers.has("strict-transport-security") ? undefined : "falta Strict-Transport-Security (actívalo en Cloudflare)"));
 }
 
-// 5. Rutas públicas y privadas de la app.
+// 4. Rutas públicas y privadas de la app.
 await check("/m/x es pública (no manda a /login)", async () => {
   const { r } = await req("/m/x");
   return (r.headers.get("location") ?? "").includes("/login") ? `redirige a ${r.headers.get("location")}` : undefined;
@@ -116,7 +104,7 @@ await check("/ sin sesión manda a /login", async () => {
   return r.status >= 300 && r.status < 400 && (r.headers.get("location") ?? "").endsWith("/login") ? undefined : `status ${r.status}, location ${r.headers.get("location")}`;
 });
 
-// 6. Límite de tamaño de petición (los logos pesan hasta 2 MB).
+// 5. Límite de tamaño de petición (los logos pesan hasta 2 MB).
 await check("petición de 4 MB rechazada (413)", async () => {
   const { r } = await req("/storage/v1/object/x/y", { method: "POST", headers: { apikey: pub, "content-type": "application/octet-stream" }, body: Buffer.alloc(4 * 1024 * 1024) });
   return r.status === 413 ? undefined : `status ${r.status}`;

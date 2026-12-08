@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -53,6 +54,9 @@ export default function NuevoNegocioPage() {
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const resto = kind === "restaurante";
+  const revealKinds = useReveal<HTMLDivElement>(80);
+  const revealForm = useReveal<HTMLDivElement>(80);
+  const revealSent = useReveal<HTMLDivElement>(80);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -99,7 +103,7 @@ export default function NuevoNegocioPage() {
       {step === "giro" && (
         <>
           <PageHeader title="¿Qué tipo de negocio es?" description="El giro define su panel y sus módulos. No se puede cambiar después." />
-          <div className="grid gap-5 md:grid-cols-2" role="radiogroup" aria-label="Giro del negocio">
+          <div className="rise-stagger grid gap-5 md:grid-cols-2" role="radiogroup" aria-label="Giro del negocio" {...revealKinds}>
             {KINDS.map((k) => (
               <button
                 key={k.kind}
@@ -151,7 +155,7 @@ export default function NuevoNegocioPage() {
             title={resto ? "Datos de tu restaurante o cafetería" : "Datos de tu boutique"}
             description={resto ? "Con esto lo revisamos y preparamos su menú público." : "Con esto lo revisamos y preparamos tu panel."}
           />
-          <Card className="grid gap-4 px-5 sm:grid-cols-2">
+          <Card className="rise-in grid gap-4 px-5 sm:grid-cols-2" {...revealForm}>
             <div className="grid gap-1.5 sm:col-span-2">
               <Label htmlFor="name">Nombre del negocio</Label>
               <Input id="name" required maxLength={80} autoComplete="organization" value={form.name} onChange={set("name")} placeholder={resto ? "Ej. Café Aurora" : "Ej. Boutique Marea"} />
@@ -205,7 +209,7 @@ export default function NuevoNegocioPage() {
       )}
 
       {step === "enviado" && sent && (
-        <Card className="items-center gap-5 px-6 py-12 text-center">
+        <Card className="rise-in items-center gap-5 px-6 py-12 text-center" {...revealSent}>
           <span className="grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
             <Check className="size-7" />
           </span>

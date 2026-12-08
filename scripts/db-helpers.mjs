@@ -11,8 +11,6 @@ export const SERVICE_KEY = status.SERVICE_ROLE_KEY ?? status.SECRET_KEY;
 if (!["127.0.0.1", "localhost"].includes(new globalThis.URL(URL).hostname)) throw new Error("Solo se ejecuta contra Supabase local");
 
 const PASSWORD = "Prueba123!";
-// Las llaves de prueba de Turnstile del config local aceptan cualquier token.
-const CAPTCHA = "XXXX.DUMMY.TOKEN.XXXX";
 export const results = [];
 export const check = (name, ok, detail = "") => results.push(`${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
 export const expectError = async (name, promise, match) => {
@@ -47,16 +45,16 @@ export async function inviteLookup(client, code, headers) {
   return { data: null, error: { message: body.error ?? error.message, status: error.context?.status } };
 }
 
-// Alta por el flujo público (pasa por el captcha y el límite de auth): solo para las pruebas que tratan del alta.
+// Alta por el flujo público (pasa por el límite de auth): solo para las pruebas que tratan del alta.
 export async function signUp(email, data) {
   const c = newClient();
-  const { data: res, error } = await c.auth.signUp({ email, password: PASSWORD, options: { data, captchaToken: CAPTCHA } });
+  const { data: res, error } = await c.auth.signUp({ email, password: PASSWORD, options: { data } });
   if (res?.user?.id) created.users.push(res.user.id);
   return { client: c, id: res?.user?.id, error };
 }
 
 export async function signIn(client, email) {
-  const { error } = await client.auth.signInWithPassword({ email, password: PASSWORD, options: { captchaToken: CAPTCHA } });
+  const { error } = await client.auth.signInWithPassword({ email, password: PASSWORD });
   if (error) throw error;
   return (await client.auth.getUser()).data.user.id;
 }

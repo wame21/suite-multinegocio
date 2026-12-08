@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { useErp } from "@/lib/store";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CatalogoSection } from "./_components/catalogo";
@@ -32,6 +33,8 @@ const RESTO_SECTIONS = [
 export default function ConfiguracionPage() {
   const resto = useErp((s) => s.kind) === "restaurante";
   const sections = resto ? RESTO_SECTIONS : SECTIONS;
+  // Un solo bloque: las secciones viven montadas y ocultas, y un stagger dentro se repetiría en cada cambio de pestaña.
+  const reveal = useReveal<HTMLDivElement>(80);
   return (
     <>
       <PageHeader
@@ -43,7 +46,7 @@ export default function ConfiguracionPage() {
         }
       />
 
-      <Tabs defaultValue="negocio" className="gap-4">
+      <Tabs defaultValue="negocio" className="rise-in gap-4" {...reveal}>
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <TabsList className="min-w-max">
             {sections.map((s) => (

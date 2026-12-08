@@ -23,6 +23,8 @@ interface Props {
   depositPct?: number;
   paid?: number;
   notes?: string;
+  /** Borrador de una solicitud del catálogo: el envío se calcula al confirmar. */
+  draft?: boolean;
 }
 
 /** Agrupa partidas por modelo + color y muestra la corrida de tallas. */
@@ -182,7 +184,7 @@ export function SalesDocument(p: Props) {
           )}
           <Line label="Subtotal" value={mxnCents(subtotal)} />
           {p.discount > 0 && <Line label="Descuento adicional" value={`−${mxnCents(p.discount)}`} />}
-          <Line label="Envío" value={p.shipping ? mxnCents(p.shipping) : "Sin costo"} />
+          <Line label="Envío" value={p.draft ? "Al confirmar" : p.shipping ? mxnCents(p.shipping) : "Sin costo"} />
           <div className="mt-2 flex items-center justify-between border-t-2 border-neutral-900 pt-2 text-lg font-semibold">
             <span>Total</span>
             <span className="tabular">{mxnCents(p.total)}</span>

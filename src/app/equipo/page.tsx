@@ -4,6 +4,7 @@ import { Check, Copy, RefreshCw, UserCog } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState, PageHeader } from "@/components/erp";
+import { useReveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -47,6 +48,7 @@ export default function EquipoPage() {
   }, [loadTeam]);
 
   const pendientes = team.filter((m) => m.role === "pendiente").length;
+  const reveal = useReveal<HTMLDivElement>(240);
 
   return (
     <>
@@ -64,7 +66,7 @@ export default function EquipoPage() {
           {pendientes} {pendientes === 1 ? "persona espera" : "personas esperan"} tu aprobación.
         </p>
       )}
-      <Card className="py-0">
+      <Card className="rise-in py-0" {...reveal}>
         {team.length === 0 ? (
           <EmptyState icon={UserCog} title={loadError ? "No se pudo cargar el equipo" : "Cargando equipo…"} />
         ) : (
@@ -96,6 +98,7 @@ function InviteCard() {
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const reveal = useReveal<HTMLDivElement>(80);
 
   if (!code) return null;
 
@@ -123,7 +126,7 @@ function InviteCard() {
   };
 
   return (
-    <Card className="mb-6 gap-3 p-4">
+    <Card className="rise-in mb-6 gap-3 p-4" {...reveal}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Código de invitación</div>
@@ -163,8 +166,9 @@ function InviteCard() {
 /** Qué módulos abre cada puesto del restaurante: sale del mismo menú que usa la barra lateral. */
 function RoleMatrix() {
   const modules = navFor("restaurante", "dueno").flatMap((g) => g.items);
+  const reveal = useReveal<HTMLDivElement>(400);
   return (
-    <Card className="mt-6 gap-3 p-4">
+    <Card className="rise-in mt-6 gap-3 p-4" {...reveal}>
       <h2 className="text-sm font-semibold">Qué ve cada puesto</h2>
       <div className="overflow-x-auto">
         <Table>

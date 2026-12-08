@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ChannelStackedBars } from "@/components/charts";
+import { ChannelStackedBars } from "@/components/charts-lazy";
+import { CountUp } from "@/components/count-up";
+import { useReveal } from "@/components/reveal";
 import {
   ChannelBadge,
   ChannelDot,
@@ -29,6 +31,7 @@ import {
 import { RestoDashboard } from "@/components/restaurante/dashboard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { TableBody } from "@/components/ui/table";
 import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/constants";
 import { fLongDate, fRelative, mxn, num, pct } from "@/lib/format";
 import {
@@ -104,6 +107,12 @@ function BoutiqueDashboard() {
   }, [period, orders, expenses, products, stock, quotes]);
 
   const totalChannel = d.channels.reduce((a, c) => a + c.revenue, 0);
+  // Cada fila se arma al entrar a la vista; al cargar, las visibles se escalonan de arriba abajo con estos retrasos (ms).
+  // Las cifras usan los mismos tiempos para empezar a contar cuando su tarjeta aparece.
+  const revealKpis = useReveal<HTMLDivElement>(80);
+  const revealCharts = useReveal<HTMLDivElement>(320);
+  const revealLists = useReveal<HTMLDivElement>(460);
+  const revealTop = useReveal<HTMLDivElement>(640);
 
   return (
     <>
@@ -129,13 +138,13 @@ function BoutiqueDashboard() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Ventas" value={mxn(d.p.revenue)} delta={change(d.p.revenue, d.pp.revenue)} icon={TrendingUp} accent />
+      <div className="rise-stagger grid grid-cols-2 gap-3 lg:grid-cols-4" {...revealKpis}>
+        <KpiCard label="Ventas" value={<CountUp value={d.p.revenue} format={mxn} delay={80} />} delta={change(d.p.revenue, d.pp.revenue)} icon={TrendingUp} accent />
         {owner ? (
           <>
             <KpiCard
               label="Utilidad bruta"
-              value={mxn(d.p.grossProfit)}
+              value={<CountUp value={d.p.grossProfit} format={mxn} delay={150} />}
               delta={change(d.p.grossProfit, d.pp.grossProfit)}
               deltaLabel=""
               hint={<span>· margen {pct(d.p.grossMargin)}</span>}
@@ -143,20 +152,20 @@ function BoutiqueDashboard() {
             />
             <KpiCard
               label="Utilidad operativa"
-              value={mxn(d.p.operatingProfit)}
+              value={<CountUp value={d.p.operatingProfit} format={mxn} delay={220} />}
               hint={<span>margen operativo <b className="text-foreground">{pct(d.p.operatingMargin)}</b></span>}
               icon={Wallet}
             />
           </>
         ) : (
           <>
-            <KpiCard label="Piezas vendidas" value={num(d.p.units)} delta={change(d.p.units, d.pp.units)} icon={Package} />
-            <KpiCard label="Por cobrar" value={mxn(d.ar)} hint="saldos de pedidos y apartados" icon={Wallet} />
+            <KpiCard label="Piezas vendidas" value={<CountUp value={d.p.units} format={num} delay={150} />} delta={change(d.p.units, d.pp.units)} icon={Package} />
+            <KpiCard label="Por cobrar" value={<CountUp value={d.ar} format={mxn} delay={220} />} hint="saldos de pedidos y apartados" icon={Wallet} />
           </>
         )}
         <KpiCard
           label="Pedidos"
-          value={num(d.p.orders)}
+          value={<CountUp value={d.p.orders} format={num} delay={290} />}
           delta={change(d.p.orders, d.pp.orders)}
           deltaLabel=""
           hint={<span>· ticket {mxn(d.p.avgTicket)}</span>}
@@ -164,7 +173,7 @@ function BoutiqueDashboard() {
         />
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+      <div className="rise-stagger mt-4 grid gap-4 xl:grid-cols-3" {...revealCharts}>
         <Card className="xl:col-span-2">
           <CardHeader>
             <SectionTitle>Ventas diarias por canal</SectionTitle>
@@ -187,7 +196,7 @@ function BoutiqueDashboard() {
                 <ShareBar
                   key={c.channel}
                   label={<><ChannelDot channel={c.channel} />{CHANNEL_LABEL[c.channel]}</>}
-                  value={mxn(c.revenue)}
+                  value={<CountUp value={c.revenue} format={mxn} delay={390} />}
                   share={totalChannel ? c.revenue / totalChannel : 0}
                   color={CHANNEL_COLOR[c.channel]}
                   sub={
@@ -202,7 +211,7 @@ function BoutiqueDashboard() {
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="rise-stagger mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-3" {...revealLists}>
         <Card>
           <CardHeader>
             <SectionTitle action={<Link href="/pedidos" className="text-xs text-muted-foreground hover:text-foreground">Ver todos</Link>}>
@@ -268,12 +277,14 @@ function BoutiqueDashboard() {
             <div className={`grid gap-3 ${wholesale ? "grid-cols-2" : "grid-cols-1"}`}>
               <div className="rounded-lg bg-muted/60 p-3">
                 <div className="text-xs text-muted-foreground">Saldos por cobrar</div>
-                <div className="mt-1 text-lg font-semibold tabular">{mxn(d.ar)}</div>
+                <div className="mt-1 text-lg font-semibold tabular"><CountUp value={d.ar} format={mxn} delay={600} /></div>
               </div>
               {wholesale && (
                 <div className="rounded-lg bg-muted/60 p-3">
                   <div className="text-xs text-muted-foreground">Cotizaciones abiertas</div>
-                  <div className="mt-1 text-lg font-semibold tabular">{mxn(d.openQuotes.reduce((a, q) => a + q.total, 0))}</div>
+                  <div className="mt-1 text-lg font-semibold tabular">
+                    <CountUp value={d.openQuotes.reduce((a, q) => a + q.total, 0)} format={mxn} delay={600} />
+                  </div>
                 </div>
               )}
             </div>
@@ -296,27 +307,27 @@ function BoutiqueDashboard() {
         </Card>
       </div>
 
-      <Card className="mt-4">
+      <Card className="rise-in mt-4" {...revealTop}>
         <CardHeader>
           <SectionTitle action={<Receipt className="size-4 text-muted-foreground" />}>Lo más vendido en el periodo</SectionTitle>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
+          <table className="w-full min-w-[560px] table-fixed text-sm">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th className="pb-2 font-medium">Producto</th>
-                <th className="pb-2 text-right font-medium">Piezas</th>
-                <th className="pb-2 text-right font-medium">Venta</th>
-                {owner && <th className="pb-2 text-right font-medium">Utilidad bruta</th>}
-                {owner && <th className="pb-2 text-right font-medium">Margen</th>}
+                <th className="w-20 pb-2 text-right font-medium">Piezas</th>
+                <th className="w-28 pb-2 text-right font-medium">Venta</th>
+                {owner && <th className="w-32 pb-2 text-right font-medium">Utilidad bruta</th>}
+                {owner && <th className="w-20 pb-2 text-right font-medium">Margen</th>}
               </tr>
             </thead>
-            <tbody>
+            <TableBody animateKey={period}>
               {d.top.map((t) => (
                 <tr key={t.product.id} className="border-b last:border-0">
                   <td className="py-2.5">
-                    <div className="font-medium">{t.product.name}</div>
-                    <div className="text-xs text-muted-foreground">{t.product.category}</div>
+                    <div className="truncate font-medium">{t.product.name}</div>
+                    <div className="truncate text-xs text-muted-foreground">{t.product.category}</div>
                   </td>
                   <td className="py-2.5 text-right tabular">{num(t.units)}</td>
                   <td className="py-2.5 text-right tabular">{mxn(t.revenue)}</td>
@@ -324,7 +335,7 @@ function BoutiqueDashboard() {
                   {owner && <td className="py-2.5 text-right tabular">{pct((t.revenue - t.cogs) / t.revenue)}</td>}
                 </tr>
               ))}
-            </tbody>
+            </TableBody>
           </table>
         </CardContent>
       </Card>
