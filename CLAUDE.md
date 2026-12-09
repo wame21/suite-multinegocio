@@ -67,6 +67,7 @@ ERP en la nube para boutiques y restaurantes: una app Next.js 16 y una base de S
   - Rechaza `example.com`: las cuentas QA usan `@mailinator.com` y se confirman abriendo el buzón público en el navegador.
 - **Datos QA** (ver `scratchpad` de la sesión para la contraseña):
   - Dueña `qa-dueno-1208@mailinator.com`.
+  - Vendedor `qa-vendedor-1208@mailinator.com` en QA Boutique (sucursal Principal), con su cliente "QA Cliente Mayorista" y la cotización `COT-0001`.
   - "QA Restaurante": 6 mesas, plato "QA Taco", pedido viejo `A-1`.
   - "QA Boutique": producto "QA Blusa" a $175, nivel "QA Mayoreo 30%", venta `V-1001`.
   - Código de invitación del restaurante `W57VV67G`; de la boutique `PQ3VHPTF`.
@@ -154,7 +155,7 @@ Estados: **vigente**, **reemplazada** (dice por qué), **arreglado**, **en curso
   - Next 16.4.3 → 16.4.5 por 7 avisos de seguridad (PR #7).
   - `DATABASE.sql` se regeneró porque le faltaba una migración. Lección: regenéralo siempre.
   - El README quedó al día.
-- **2026-12 Rama `wame21/mapa-de-mesas` (sin commit a 2026-12-08):**
+- **2026-12 Rama `wame21/mapa-de-mesas` (PR #9, 2026-12-08):**
   - Plano del salón por área: `pos_x`, `pos_y` y `shape` en `dining_tables`, en un lienzo de 1000×700. `null` = la mesa se acomoda sola.
   - Llamadas al mesero (`table_calls`): una abierta por mesa, 30 s de espera después de atender, y una llamada de más de 2 h se cierra sola cuando la mesa vuelve a llamar.
   - `alert.ts`: sonido, vibración y pantalla encendida.
@@ -163,14 +164,14 @@ Estados: **vigente**, **reemplazada** (dice por qué), **arreglado**, **en curso
 
 ### Auditoría 2026-12-08 (`ponytail:ponytail-audit`) y arreglos
 
-Run de Orca `run_347eda1667a3`. Todo está sin commit en la rama `wame21/mapa-de-mesas`.
+Run de Orca `run_347eda1667a3`. Todo se fusionó a `main` el 2026-12-08: el PR #9 (merge `b83ffd5`; código en `f4c81bf`, guía en `77d7c1e`) y el PR #10 con lo último de la bitácora, que llegó después de fusionar el #9. No fusiones un PR sin que el usuario lo pida.
 
 1. **Las pantallas en vivo perdían cambios al reconectar Realtime.** ARREGLADO (ola 1, Opus high).
    - `subscribeTableOrders` y `subscribeTableCalls` reciben `onJoin`, que corre en cada `SUBSCRIBED`.
    - `useRestaurantLive` y `useTableCalls` leen al montar y en cada unión. Guardan en un búfer los eventos de la lectura en curso, reemplazan la lista y descartan lecturas viejas.
    - El store de boutique recarga las tablas cargadas en cada reunión.
    - Decisión: la lectura doble al montar se queda. La primera carga la pantalla aunque Realtime nunca conecte; la segunda cubre el hueco entre esa lectura y la unión al canal.
-2. **Los pedidos abiertos de más de 24 h desaparecían y bloqueaban la mesa** (tope de 8 abiertos por mesa). ARREGLADO (ola 1, Sonnet medium): `listTableOrders` usa `.or(created_at.gte."<since>",status.in.(por_pagar,pagado,en_preparacion,terminado))`. PENDIENTE: probarlo contra PostgREST real, porque no hay Docker.
+2. **Los pedidos abiertos de más de 24 h desaparecían y bloqueaban la mesa** (tope de 8 abiertos por mesa). ARREGLADO (ola 1, Sonnet medium): `listTableOrders` usa `.or(created_at.gte."<since>",status.in.(por_pagar,pagado,en_preparacion,terminado))`.
 3. **`tierPrice` daba $5 menos que la base** (por ejemplo, $175 con 30% daba 120 en la app y 125 en la base). ARREGLADO (ola 1, Sonnet low) con `Math.round(x / 5 + 1e-9) * 5`.
    - No sirvió redondear a centavos primero: crea un doble redondeo ($771.50 con 7% → 720 en vez de 715).
    - El épsilon empata con el decimal exacto en todos los precios de $1 a $5,000 con 15 descuentos.
@@ -180,7 +181,6 @@ Run de Orca `run_347eda1667a3`. Todo está sin commit en la rama `wame21/mapa-de
 5. **Realtime sin filtro por negocio.** ARREGLADO (ola 2).
    - Restaurante (Sonnet high): las funciones `subscribe*` reciben `businessId` y los hooks lo toman de `useErp`; sin id, no leen ni se suscriben.
    - Boutique (Opus high, junto con el 6): cada `channel.on` del canal `erp` lleva el filtro.
-   - PENDIENTE: probarlo contra un Realtime real.
 6. **El store de boutique recargaba la tabla completa en cada evento.** ARREGLADO (ola 2, Opus high).
    - orders, customers, quotes y expenses aplican `payload.new` con `upsert`. Expenses se reordena por fecha descendente; orders conserva sus costos y quotes usa el costo de los productos en memoria.
    - Un DELETE quita la fila solo si su id está en la lista.
@@ -208,10 +208,10 @@ Run de Orca `run_347eda1667a3`. Todo está sin commit en la rama `wame21/mapa-de
   - `catalog_cron_businesses()` devuelve lo mismo que la regla escrita aparte.
   - Con `begin … rollback`, una boutique en revisión o vencida sale de la lista y una en gracia entra.
   - anon recibe `permission denied`.
-- **#3 ✅ parcial**
+- **#3 ✅**
   - La app muestra $125 para $175 con 30%.
   - `check_sale_items`, sin sesión y por lo tanto como no dueño, acepta 125 y rechaza 120 con "Precio menor al de catálogo".
-  - Falta el flujo de punta a punta con una cuenta de vendedor, por el límite de correos.
+  - De punta a punta, la cuenta de vendedor guardó la cotización `COT-0001` (nivel `qa30`, `2 x 125`, total $250) y `save_quote` respondió 200.
 
 **Lecciones de esa verificación:**
 - La migración `20261207000100` estaba aplicada en la nube a mano, sin registro en el historial. Se comparó el esquema, se registró con `migration repair --status applied`, y el índice del #4 pasó a una migración aparte (`20261208000200`, con `if not exists`) en vez de editar una que ya estaba aplicada.
@@ -231,10 +231,8 @@ Se decidió no tocar el tope de 30 pedidos cada 10 min por IP, que comparte la r
 
 ### Pendientes abiertos
 
-- El #3 de punta a punta con una cuenta de vendedor: regístrala con el código `PQ3VHPTF` cuando se libere el límite de correos, apruébala en Equipo y cotiza "QA Blusa" con el nivel de 30% (2 o más piezas).
 - El cron de `catalogo-pdf` de punta a punta: hace falta el secreto `CATALOG_CRON_SECRET`.
 - Las 3 pruebas SQL de `scripts/` y `db:test` / `db:flows` con los cambios de esta rama: piden Supabase local o la llave `service_role`.
 - Las pruebas que faltan del punto 6.
 - Producción: aplicar `20261207000100`, `20261208000100` y `20261208000200` (o hacer `repair` si ya se aplicaron a mano) y desplegar `catalogo-pdf`, en ese orden.
-- Revisar y fusionar el PR #9 (https://github.com/wame21/suite-multinegocio/pull/9), abierto el 2026-12-08 desde `wame21/mapa-de-mesas`: código en `f4c81bf` y guía en `77d7c1e`. No lo fusiones sin que el usuario lo pida.
 - Las partes de la auditoría que no se leyeron a fondo: pantallas de boutique (POS, inventario, pedidos, mayoreo), admin, login, la app del catálogo, `metrics.ts` y `scripts/`.
