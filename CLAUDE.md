@@ -164,7 +164,7 @@ Estados: **vigente**, **reemplazada** (dice por qué), **arreglado**, **en curso
 
 ### Auditoría 2026-12-08 (`ponytail:ponytail-audit`) y arreglos
 
-Run de Orca `run_347eda1667a3`. Todo está en el PR #9.
+Run de Orca `run_347eda1667a3`. Todo se fusionó a `main` el 2026-12-08: el PR #9 (merge `b83ffd5`; código en `f4c81bf`, guía en `77d7c1e`) y el PR #10 con lo último de la bitácora, que llegó después de fusionar el #9. No fusiones un PR sin que el usuario lo pida.
 
 1. **Las pantallas en vivo perdían cambios al reconectar Realtime.** ARREGLADO (ola 1, Opus high).
    - `subscribeTableOrders` y `subscribeTableCalls` reciben `onJoin`, que corre en cada `SUBSCRIBED`.
@@ -235,5 +235,4 @@ Se decidió no tocar el tope de 30 pedidos cada 10 min por IP, que comparte la r
 - Las 3 pruebas SQL de `scripts/` y `db:test` / `db:flows` con los cambios de esta rama: piden Supabase local o la llave `service_role`.
 - Las pruebas que faltan del punto 6.
 - Producción: aplicar `20261207000100`, `20261208000100` y `20261208000200` (o hacer `repair` si ya se aplicaron a mano) y desplegar `catalogo-pdf`, en ese orden.
-- Revisar y fusionar el PR #9 (https://github.com/wame21/suite-multinegocio/pull/9), abierto el 2026-12-08 desde `wame21/mapa-de-mesas`: código en `f4c81bf` y guía en `77d7c1e`. No lo fusiones sin que el usuario lo pida.
 - Las partes de la auditoría que no se leyeron a fondo: pantallas de boutique (POS, inventario, pedidos, mayoreo), admin, login, la app del catálogo, `metrics.ts` y `scripts/`.
