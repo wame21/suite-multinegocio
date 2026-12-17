@@ -1209,6 +1209,22 @@ describe("pedidos", () => {
     expect(state().orders[0].payments[0].amount).toBe(200);
   });
 
+  // las RPC devuelven el renglón de `orders`, sin costos: se conservan los que ya estaban cargados
+  it.each([
+    ["addPayment", () => state().addPayment("o-1", { amount: 1, method: "efectivo" })],
+    ["setOrderStatus", () => state().setOrderStatus("o-1", "enviado")],
+  ])("%s conserva el costo unitario de los renglones", async (_, act) => {
+    fake.tables.orders = [orderRow()];
+    fake.tables.order_costs = [{ order_id: "o-1", costs: { "p-1|Rojo|S": 120 } }];
+    await state().reload(["orders"]);
+    fake.on("rpc.add_payment", () => ok(orderRow()));
+    fake.on("rpc.set_order_status", () => ok(orderRow({ status: "enviado" })));
+
+    await act();
+
+    expect(state().orders[0].items[0].unitCost).toBe(120);
+  });
+
   it("addPayment propaga 'Monto inválido' y deja los pedidos intactos", async () => {
     fake.on("rpc.add_payment", () => fail("Monto inválido"));
     await expect(state().addPayment("o-1", { amount: 0, method: "efectivo" })).rejects.toThrow("Monto inválido");

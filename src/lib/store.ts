@@ -542,6 +542,14 @@ export const useErp = create<ErpState>()((set, get) => {
     );
   };
 
+  // La fila de `orders` (RPC o evento) no trae costos, que llegan aparte en `order_costs`: se conservan los ya cargados.
+  const applyOrderRow = (row: Row) =>
+    set((s) => {
+      const prev = s.orders.find((o) => o.id === row.id);
+      const costs = Object.fromEntries(prev?.items.map((i) => [i.variantKey, i.unitCost]) ?? []);
+      return { orders: upsert(s.orders, toOrder(row, costs)) };
+    });
+
   // La escritura ya quedó guardada: si la recarga falla, realtime vuelve a sincronizar.
   const refresh = (tables: Table[]) => get().reload(tables).catch((e) => console.error(e));
 
@@ -557,12 +565,8 @@ export const useErp = create<ErpState>()((set, get) => {
       return;
     }
     const r = e.new;
+    if (table === "orders") return void applyOrderRow(r);
     set((s) => {
-      if (table === "orders") {
-        // La fila de orders no trae costos: se conservan los que ya tenía el pedido (llegan aparte en order_costs).
-        const prev = s.orders.find((o) => o.id === r.id);
-        return { orders: upsert(s.orders, toOrder(r, Object.fromEntries(prev?.items.map((i) => [i.variantKey, i.unitCost]) ?? []))) };
-      }
       if (table === "quotes") return { quotes: upsert(s.quotes, toQuote(r, Object.fromEntries(s.products.map((p) => [p.id, p.cost])))) };
       if (table === "customers") return { customers: upsert(s.customers, toCustomer(r)) };
       // Los gastos van por fecha descendente y upsert agrega al final.
@@ -769,15 +773,14 @@ export const useErp = create<ErpState>()((set, get) => {
     },
 
     addPayment: async (orderId, payment) => {
-      const row = must(await supabase().rpc("add_payment", { p_order: orderId, p_payment: payment }));
-      set((s) => ({ orders: upsert(s.orders, toOrder(row as Row)) }));
+      applyOrderRow(must(await supabase().rpc("add_payment", { p_order: orderId, p_payment: payment })) as Row);
     },
 
     setOrderStatus: async (orderId, status, shippingInfo) => {
       const row = must(
         await supabase().rpc("set_order_status", { p_order: orderId, p_status: status, p_shipping: shippingInfo ?? null }),
       );
-      set((s) => ({ orders: upsert(s.orders, toOrder(row as Row)) }));
+      applyOrderRow(row as Row);
       if (status === "cancelado") await refresh(["stock", "movements"]);
     },
 

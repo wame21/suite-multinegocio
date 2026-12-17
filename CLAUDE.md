@@ -15,15 +15,15 @@ ERP en la nube para boutiques y restaurantes: una app Next.js 16 y una base de S
    - `migration` para cambios de SQL.
    - `safe-refactor` para reestructurar.
    - `superpowers:brainstorming` antes de una función nueva.
-5. **Orquestación con escalamiento de modelos:** cuando el usuario pida varias tareas o "usa la orquestación", reparte el trabajo en workers de Orca (ver abajo). Ajusta el modelo y el razonamiento a la complejidad de cada tarea, empezando por Sonnet 5.5.
+5. **Orquestación con escalamiento de modelos:** el coordinador decide si lanza agentes (subagentes o agentes de Herdr, ver abajo). No hace falta que el usuario lo pida. Lanza agentes cuando la tarea es compleja, tiene varias partes independientes o llenaría este chat de contexto (leer muchos archivos, revisar diffs grandes). Las tareas chicas las hace el coordinador. Ajusta el modelo y el razonamiento a la complejidad de cada tarea, empezando por Sonnet 5.5. (Lo decidió el usuario el 2026-12-09.)
 6. **Git:** no hagas commit ni push sin que el usuario lo pida. Nunca uses `git stash` a secas: el stash se comparte con otros worktrees.
 7. **Bitácora:** al terminar cada tarea, agrega una entrada a la bitácora de este archivo (fecha, qué, por qué, estado y archivos) y actualiza el estado de las entradas que la tarea cambie.
 
-### Orquestación de agentes (Orca)
+### Orquestación de agentes (Herdr)
 
-- **CLI:** `orca`. Al empezar, carga la guía de esa versión con `orca skills get orchestration`.
-- **Arranque:** primero `orca orchestration run-create --environment local --objective "<meta>"`. Después, por tarea:
-  `orca orchestration worker-start --environment local --run <run> --spec-file <spec.md> --task-title "<n>: <título>" --worktree current --agent claude --model <modelo> --effort <nivel>`
+- **CLI:** `hc` (herdr-core; no es `herdr`, que es la TUI). Al empezar, carga el manual con `hc --skill`, y con `herdr-app --skill` si vas a mover paneles. No uses las skills `orchestration` ni `orca-cli`: son de Orca.
+- **Arranque:** un comando por tarea. El id del espacio sale de `herdr-app ls`; sin la etiqueta `herdr.space`, el agente queda oculto en la app.
+  `hc run --bg --name <nombre> --cwd <repo> --label herdr.space=<id> -- claude "<spec>" --model <modelo> --effort <nivel>`
 - **Escalamiento** (nunca por debajo de Sonnet 5.5):
 
   | Complejidad | Modelo | `--effort` |
@@ -34,26 +34,27 @@ ERP en la nube para boutiques y restaurantes: una app Next.js 16 y una base de S
   | Concurrencia, consistencia de datos, store global, dinero o seguridad en SQL | `claude-opus-5-5` | `high` |
 
   Si un worker falla o duda, repite la tarea un nivel arriba.
-- **Paralelo:** hasta 4 workers a la vez, arrancados desde un solo comando de shell (`&` y `wait`). Cada worker tiene archivos propios. Si dos tareas tocan el mismo archivo o la misma función, las hace un solo worker o van en orden.
-- **Worktree:** usa `--worktree current` mientras haya trabajo sin commit: un worktree nuevo sale de la rama base y no lo ve.
-- **El spec de cada worker lleva:**
+- **Paralelo:** hasta 4 agentes a la vez. Cada uno tiene archivos propios. Si dos tareas tocan el mismo archivo o la misma función, las hace un solo agente o van en orden.
+- **Worktree:** usa el repo actual mientras haya trabajo sin commit: un worktree nuevo sale de la rama base y no lo ve.
+- **El spec de cada agente lleva:**
   - las skills que debe invocar: `ponytail:ponytail`, `caveman`, `surgical-patch`, `superpowers:test-driven-development` y `superpowers:verification-before-completion`, más `migration` si toca SQL;
   - el bug con `archivo:línea` y el arreglo esperado;
-  - los archivos que puede editar y los que editan otros workers al mismo tiempo;
-  - la prohibición de `git commit`, `stash`, `checkout`, `reset` y `restore` y de revertir cambios ajenos;
+  - los archivos que puede editar y los que editan otros agentes al mismo tiempo;
+  - la prohibición de `git commit`, `stash`, `checkout`, `reset` y `restore`, de revertir cambios ajenos y de lanzar más agentes;
   - los comandos con binarios locales;
   - la evidencia que debe entregar: prueba que falla y luego pasa, vitest completo, `tsc` y `eslint`;
-  - una línea final `Placement: this machine (local), the user named it.`
+  - cómo avisar al terminar o atorarse: `hc send <id del coordinador> "<resultado>"` (tu id está en `$HC_TERMINAL_ID`).
 - **El coordinador:**
-  - termina su turno tras arrancar los workers; Orca lo despierta;
-  - lee los avisos con `orca orchestration check --run <run> --terminal <term>`;
-  - revisa el diff de cada worker antes de reportar;
-  - vuelve a correr pruebas solo si hay huecos o contradicciones.
+  - espera con `hc wait --children all`, una sola espera por llamada, sin `sleep` ni bucles;
+  - lee la salida con `hc read <nombre> --lines 100`; un agente en `blocked` pide permiso o respuesta: pregunta al usuario;
+  - revisa el diff de cada agente antes de reportar;
+  - vuelve a correr pruebas solo si hay huecos o contradicciones;
+  - al aceptar el trabajo, cierra solo sus agentes: `hc kill <nombre>` y `hc rm <nombre>`. Los hijos también se cierran cuando termina la sesión del coordinador.
 
 ## Ambiente
 
 - **Sistema:** Windows 11, con Git Bash y PowerShell.
-- **Pruebas sin pnpm:** `pnpm` no está en el PATH de las herramientas. Usa `./node_modules/.bin/vitest run`, `./node_modules/.bin/tsc --noEmit` y `./node_modules/.bin/eslint <archivos>`. A 2026-12-08 hay 720 pruebas, y `tsc` y `eslint` pasan limpios.
+- **Pruebas sin pnpm:** `pnpm` no está en el PATH de las herramientas. Usa `./node_modules/.bin/vitest run`, `./node_modules/.bin/tsc --noEmit` y `./node_modules/.bin/eslint <archivos>`. A 2026-12-16 hay 777 pruebas, y `tsc` y `eslint` pasan limpios.
 - **`DATABASE.sql`:** `sh scripts/database-sql.sh` (lo mismo que `pnpm db:sql`) REESCRIBE `supabase/DATABASE.sql`. Córrelo solo después de cambiar una migración, y revisa con `git diff` que solo cambió lo esperado.
 - **Sin Docker** (2026-12-08): no hay Supabase local, así que aquí no corren `db:test`, `db:flows`, `smoke` ni las pruebas SQL de `scripts/*.sql`. No instales Docker sin preguntar.
 - **Supabase de pruebas en la nube:** ref `orpjptxcrdajekhvmezj`; `.env.local` apunta ahí y la CLI ya está enlazada.
@@ -71,7 +72,7 @@ ERP en la nube para boutiques y restaurantes: una app Next.js 16 y una base de S
   - "QA Restaurante": 6 mesas, plato "QA Taco", pedido viejo `A-1`.
   - "QA Boutique": producto "QA Blusa" a $175, nivel "QA Mayoreo 30%", venta `V-1001`.
   - Código de invitación del restaurante `W57VV67G`; de la boutique `PQ3VHPTF`.
-- **Navegador de Orca:** `orca tab create --url … --profile <id>`; hay perfiles aislados `qa-dueno`, `qa-mesero` y `qa-vendedor`. El `next dev` del usuario ya corre en el puerto 3000 de este worktree.
+- **Navegador:** Herdr no trae uno. Para verificar pantallas usa Claude in Chrome (skill `claude-in-chrome`) o `playwright-core`, que ya es dependencia. Si el `next dev` del usuario ya corre en el puerto 3000, reúsalo.
 - **Supabase local:** si existe, el contenedor es `supabase_db_clotinghluiggi`. Nunca corras `supabase db reset` ni otra operación que borre datos sin permiso explícito; usa `supabase migration up --local`.
 - **Next.js 16.4.5:** esta versión trae cambios que rompen APIs, convenciones y estructura respecto a lo que conoces. Lee la guía en `node_modules/next/dist/docs/` antes de escribir código y respeta los avisos de deprecación. El middleware vive en `src/proxy.ts`.
 - **`AGENTS.md`:** `next dev` lo crea o lo borra según su opción de reglas para agentes. En este proyecto está apagada y el archivo no existe: no lo restaures.
@@ -219,6 +220,118 @@ Run de Orca `run_347eda1667a3`. Todo se fusionó a `main` el 2026-12-08: el PR #
 
 Se decidió no tocar el tope de 30 pedidos cada 10 min por IP, que comparte la red Wi-Fi del local: ya estaba documentado como `shortcut:` y la carga actual no lo cruza.
 
+### Arreglos sueltos
+
+- **2026-12-08 Precio y costo del editor de menú:** los campos `type="number"` atados a un número no dejaban borrar el 0 inicial (escribir 100 daba "0100") y tenían flechas de incremento. ARREGLADO.
+  - `ItemEditor` guarda precio y costo como texto, con `inputMode="decimal"` y sin flechas. El precio es obligatorio y el costo es opcional: vacío se guarda como 0, que equivale a no tener costo. El margen solo se muestra si hay costo.
+  - Se pidió porque hay restaurantes que solo quieren los QR, el plano, las pantallas de cocina y meseros y editar el menú, sin llevar costos.
+  - El "Precio extra" de los modificadores tenía el mismo bug: muestra vacío en lugar de 0 y ya no tiene flechas (sigue siendo `type="number"`).
+  - Prueba: `src/app/menu/_components/item-editor.test.tsx`. Archivos: `item-editor.tsx` y `modifiers-editor.tsx`.
+
+### 2026-12-09 Fotos de platillos en su bucket y carta pública del restaurante
+
+Diseño en `docs/superpowers/specs/2026-12-09-fotos-platillos-y-carta-publica-design.md`; plan en `docs/superpowers/plans/2026-12-09-fotos-platillos-y-carta-publica.md`.
+
+- **Por qué:** las fotos son lo más importante del menú y antes eran una URL pegada de otro sitio. El dueño también quería un enlace para mostrar solo el menú (redes, Google Maps, QR de la entrada) y ver cómo lo ve la gente.
+- **Fotos:** bucket público `platillos` (2 MB, solo JPEG), ruta `{negocio}/{newId()}.jpg`. Solo el dueño del restaurante escribe, y solo en la carpeta de su negocio.
+  - `src/lib/menu-photo.ts`: achica en el navegador a 1600 px, JPEG 0.85, con fondo blanco y orientación EXIF. Se eligió JPEG porque Safari en iPhone no siempre codifica WebP desde un canvas.
+  - `ItemEditor` sube la foto al guardar, no al elegirla, así que cancelar no deja archivos sueltos.
+  - Si guardar falla, borra lo que subió, salvo que el platillo ya apunte a esa foto: `saveMenuItem` escribe el platillo y luego el costo, y la segunda escritura puede fallar sola.
+  - Al guardar bien, borra la foto anterior del bucket. Las fotos externas de antes siguen funcionando.
+- **Carta:** `/carta/<catalog_token>` con la RPC anon `public_menu`, que es `table_menu` sin mesa ni pago. Los restaurantes no usaban `catalog_token`, y `regenerate_catalog_token()` ya permite cambiarlo.
+  - Es solo para ver: sin carrito, pedidos ni llamar al mesero. No aparece en buscadores.
+  - Reusa `MenuList` (`readOnly`) y `Thumb`; las miniaturas cargan con `loading="lazy"`.
+- **Vista previa:** el botón "Ver mi menú" en `/menu`. En Configuración → Menú público van el enlace, "Copiar enlace", "Ver mi menú" y "Cambiar enlace", que pide confirmar.
+- **Bug encontrado en el navegador:** `app-shell.tsx` tenía su propia lista de rutas públicas, así que `/carta` acababa en el login aunque el proxy la dejara pasar. Ahora `isBare` usa `isPublicPath`: una ruta pública nueva se agrega solo en `src/components/comensal/public-path.ts`.
+- **Estado:** VIGENTE.
+  - La migración `20261209000100_fotos_platillos_y_carta.sql` está aplicada en la nube de pruebas, y `DATABASE.sql` se regeneró.
+  - SQL con `rollback`:
+    - `public_menu` devuelve JSON para el restaurante QA.
+    - Devuelve `null` para un token de boutique, un token inexistente y un negocio vencido.
+    - No incluye los platillos agotados, y anon la ejecuta.
+    - En Storage, la dueña sube a su carpeta. Se rechazan (42501) la carpeta de otro negocio, la dueña con la boutique activa, el vendedor y un mesero.
+  - En el navegador, en vista de celular: la carta abre sin sesión, muestra el detalle del platillo y avisa cuando el enlace no sirve.
+  - Vitest 740/740; `tsc` y `eslint` limpios.
+  - Revisión independiente (Opus): sin hallazgos críticos; los importantes se arreglaron con prueba.
+- **Pendiente:**
+  - Probar en el navegador la subida de una foto real con la cuenta de la dueña QA. La contraseña de `qa-dueno-1208` se perdió con el scratchpad de la sesión anterior.
+  - Mejoras chicas que se dejaron para después:
+    - Anclar `menuPhotoPath` al host de Storage.
+    - Bloquear "Cancelar" mientras se guarda.
+    - Mensaje en español si el JPEG pasa de 2 MB.
+    - Una miniatura de unos 400 px para la lista.
+    - Un tope a precio y costo para `numeric(12,2)`.
+- **Archivos:**
+  - `supabase/migrations/20261209000100_fotos_platillos_y_carta.sql` y `supabase/DATABASE.sql`
+  - `src/lib/menu-photo.ts` y `src/lib/restaurant.ts`
+  - `src/app/menu/_components/item-editor.tsx` y `src/app/menu/page.tsx`
+  - `src/app/carta/`
+  - `src/components/comensal/public-menu.tsx`, `menu-app.tsx` y `public-path.ts`
+  - `src/components/app-shell.tsx` y `src/components/restaurante/qr.tsx`
+  - `src/app/configuracion/_components/resto-menu.tsx`
+  - Pruebas `*.test.ts(x)` junto a cada archivo.
+
+### 2026-12-09 Panel "Diseño del menú": marca del restaurante en mesa y carta
+
+Diseño en `docs/superpowers/specs/2026-12-09-diseno-del-menu-design.md`; plan en `docs/superpowers/plans/2026-12-09-diseno-del-menu.md`. Lo implementaron subagentes, con revisión por tarea y revisión final.
+
+- **Por qué:** el usuario quiere que el menú se vea con la marca del restaurante, en la mesa y en la carta. Eligió una paleta libre de 4 colores en vez de un color con fondo claro u oscuro, y un panel con vista previa en vivo.
+- **Datos:** `settings.restaurant.design = { cover, palette: { background, card, text, accent } | null }`. La descripción es `welcome`, con un tope de 300 caracteres. La portada se guarda en el bucket `platillos`.
+- **SQL (`20261209000200_diseno_menu.sql`):**
+  - `menu_design()` es interna y sanea el diseño: solo deja pasar hex `#rrggbb` y una portada `https://` de 500 caracteres o menos.
+  - `table_menu`, `public_menu` y `table_order_status` devuelven `design` en el nivel superior; el último devuelve también `logoUrl`.
+  - `set_menu_order(p_kind, p_ids)` es solo para el dueño del restaurante y cambia el orden en una sola sentencia. Con un id ajeno o repetido lanza `PT404` y no escribe nada. Al mesero lo frena antes `assert_member()` con "No autorizado".
+- **Paleta (`src/lib/menu-palette.ts`):**
+  - Contraste WCAG. `paletteErrors` bloquea el guardado si el texto queda por debajo de 4.5:1 sobre el fondo o sobre las tarjetas.
+  - `paletteVars` convierte la paleta en las variables del tema y apaga el vidrio.
+  - `--gold` (los precios) es el acento ajustado hasta 4.5:1, así que el acento puede ser cualquier color.
+  - `parseHex`, `toHex` y `onColor` se mudaron aquí desde `app-shell`.
+- **Comensal:**
+  - `MenuTheme` escribe las variables en `<html>` y las quita al desmontarse.
+  - `MenuHero` es la portada. Va en la bienvenida de la mesa y como `intro` de `MenuList` en la carta. El seguimiento del pedido también toma el tema.
+  - Todas las lecturas de `design` llevan `?.`, así que una respuesta sin `design` no rompe la pantalla.
+- **Panel `/menu/diseno`:**
+  - Tarjetas de marca (logo), portada y descripción, colores (4 selectores, "Usar el tema de la app" y "Personalizar colores"), orden (↑↓, se guarda al mover) y enlace.
+  - Vista previa con forma de celular. La paleta va en el `div` del marco, así que no pinta el panel. En el celular, la vista previa va arriba y se puede plegar.
+  - `SaveBar` (compartido por Configuración) ya no deja guardar si hay errores. Con eso, `resto-negocio` y `resto-pagos` dejan de poder guardar datos inválidos.
+- **Configuración:** la pestaña se llama ahora "Color y menú". Solo tiene el "Color de la app" (`profile.accentColor`) y un enlace al panel. `validateMenuPublico` pasó a ser `validateAppColor`.
+- **Estado:** VIGENTE.
+  - La migración está aplicada en la nube de pruebas, con pruebas SQL dentro de `rollback`.
+  - Vitest 775/775; `tsc` y `eslint` limpios.
+  - En el navegador, la carta sin paleta se ve igual que antes, ahora con el hero.
+  - La revisión final (Opus) encontró que los colores de estado (éxito, aviso, error) y los precios no se leían con algunas paletas. Ahora `paletteVars` los deriva con `legible()`, que acerca cada color al texto hasta 4.5:1 contra el fondo y contra las tarjetas.
+  - En la misma ronda se arregló lo siguiente:
+    - La vista previa sin paleta usa el tema oscuro, igual que el comensal.
+    - `MenuTheme` restaura el `color-scheme` anterior.
+    - El panel muestra "Reintentar" si falla la carga.
+    - Una paleta guardada mal formada se ignora al cargar.
+    - Las flechas de orden se bloquean mientras se guarda.
+    - El marco de la vista previa cabe en laptops.
+  - **Navegador, con paleta guardada (2026-12-09):** con el OK del usuario se escribió fuera de `rollback` un `design` temporal en `settings.restaurant` de QA Restaurante: fondo `#fff7ed`, tarjetas `#ffffff`, texto `#1c1917` y acento `#ea580c`. Después se quitó, y el valor quedó idéntico al respaldo.
+    - Las 3 RPC devolvieron la paleta.
+    - En vista de celular y sin sesión, la carta, la bienvenida de la mesa (botón naranja con texto negro) y el seguimiento de `A-1` (paso hecho en verde, paso actual en naranja ajustado) tomaron la paleta y se leen bien. No hubo errores en la consola.
+- **Pendiente:**
+  - Probar en el navegador el panel `/menu/diseno` (guardar, orden y portada). Hace falta la sesión de la dueña QA.
+  - Los menores diferidos están en el ledger de la ejecución. Los principales:
+    - `cardinality()` en lugar de `array_length` en `set_menu_order`. No se editó porque la migración ya está aplicada.
+    - Pasar las pruebas SQL de la migración a `scripts/db-test.mjs`.
+    - Pruebas de la ruta de portada del panel y de "Usar el tema"/"Personalizar".
+    - El parpadeo del tema por defecto mientras carga el menú.
+- **Archivos:**
+  - `supabase/migrations/20261209000200_diseno_menu.sql` y `supabase/DATABASE.sql`
+  - `src/lib/menu-palette.ts` y `src/lib/restaurant.ts`
+  - `src/components/app-shell.tsx`
+  - `src/components/comensal/`: `menu-theme.tsx`, `hero.tsx`, `menu-app.tsx`, `public-menu.tsx` y `order-tracker.tsx`
+  - `src/app/menu/diseno/`
+  - `src/app/menu/page.tsx`
+  - `src/app/configuracion/`: `_components/resto-menu.tsx`, `_components/resto.ts`, `_components/fields.tsx` y `page.tsx`
+  - Pruebas `*.test.ts(x)` junto a cada archivo.
+
+### 2026-12-16
+
+- **Orca reemplazada por Herdr:** lo pidió el usuario. Cambian las reglas de orquestación y de navegador; las entradas anteriores que citan Orca son historia. Vigente. Archivo: `CLAUDE.md`.
+- **Costos en $0 al cobrar o cambiar el estado de un pedido:** `add_payment` y `set_order_status` devuelven la fila de `orders`, sin costos, y el store la aplicaba sin conservar los cargados. `applyOrderRow` los conserva en las RPC y en los eventos en vivo. ARREGLADO. Archivos: `src/lib/store.ts`, `src/lib/store.test.ts`.
+
 ### Atajos conocidos (`shortcut:` en el código)
 
 - Zona horaria fija de México en `owner_overview` y en las métricas del restaurante.
@@ -235,4 +348,8 @@ Se decidió no tocar el tope de 30 pedidos cada 10 min por IP, que comparte la r
 - Las 3 pruebas SQL de `scripts/` y `db:test` / `db:flows` con los cambios de esta rama: piden Supabase local o la llave `service_role`.
 - Las pruebas que faltan del punto 6.
 - Producción: aplicar `20261207000100`, `20261208000100` y `20261208000200` (o hacer `repair` si ya se aplicaron a mano) y desplegar `catalogo-pdf`, en ese orden.
+- Producción: aplicar `20261209000100` antes de desplegar la app que trae `/carta` y la subida de fotos, porque la app nueva llama a `public_menu` y usa el bucket `platillos`.
+- La prueba en el navegador de la subida de fotos con la dueña QA (ver la entrada del 2026-12-09).
+- Producción: aplicar `20261209000200`. Puede ir antes del deploy: la app vieja ignora `design`, y la nueva tolera que no llegue.
+- La prueba en el navegador del panel "Diseño del menú" con la sesión de la dueña QA. Las pantallas del comensal con paleta ya se verificaron (ver la entrada del 2026-12-09).
 - Las partes de la auditoría que no se leyeron a fondo: pantallas de boutique (POS, inventario, pedidos, mayoreo), admin, login, la app del catálogo, `metrics.ts` y `scripts/`.

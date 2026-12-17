@@ -12,6 +12,7 @@ import { fetchOrderStatus, notifyTransfer, type PublicOrderStatus, type TableOrd
 import { cn } from "@/lib/utils";
 import { CallWaiter } from "./call-waiter";
 import { bigButton, LineList, Mark, Screen, Unavailable } from "./frame";
+import { MenuTheme } from "./menu-theme";
 
 const POLL_MS = 5000;
 const FINAL: TableOrderStatus[] = ["entregado", "cancelado"];
@@ -60,7 +61,12 @@ export function OrderTracker({ token, tracking }: { token: string; tracking: str
       />
     );
   }
-  return <Order token={token} tracking={tracking} order={order} onChange={setOrder} stale={failed} />;
+  return (
+    <>
+      <MenuTheme palette={order.design?.palette ?? null} />
+      <Order token={token} tracking={tracking} order={order} onChange={setOrder} stale={failed} />
+    </>
+  );
 }
 
 function hero(o: PublicOrderStatus): { title: string; text: string } {
@@ -127,7 +133,7 @@ function Order({ token, tracking, order: o, onChange, stale }: { token: string; 
     <Screen
       top={
         <>
-          <Mark name={o.business} />
+          <Mark name={o.business} logoUrl={o.logoUrl} />
           <div className="min-w-0 grow">
             <div className="truncate font-semibold">Pedido {o.folio}</div>
             <div className="truncate text-xs text-muted-foreground">{o.table} · {o.customerName}</div>
