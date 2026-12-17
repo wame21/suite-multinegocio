@@ -15,15 +15,15 @@ ERP en la nube para boutiques y restaurantes: una app Next.js 16 y una base de S
    - `migration` para cambios de SQL.
    - `safe-refactor` para reestructurar.
    - `superpowers:brainstorming` antes de una función nueva.
-5. **Orquestación con escalamiento de modelos:** cuando el usuario pida varias tareas o "usa la orquestación", reparte el trabajo en workers de Orca (ver abajo). Ajusta el modelo y el razonamiento a la complejidad de cada tarea, empezando por Sonnet 5.5.
+5. **Orquestación con escalamiento de modelos:** cuando el usuario pida varias tareas o "usa la orquestación", reparte el trabajo en agentes de Herdr (ver abajo). Ajusta el modelo y el razonamiento a la complejidad de cada tarea, empezando por Sonnet 5.5.
 6. **Git:** no hagas commit ni push sin que el usuario lo pida. Nunca uses `git stash` a secas: el stash se comparte con otros worktrees.
 7. **Bitácora:** al terminar cada tarea, agrega una entrada a la bitácora de este archivo (fecha, qué, por qué, estado y archivos) y actualiza el estado de las entradas que la tarea cambie.
 
-### Orquestación de agentes (Orca)
+### Orquestación de agentes (Herdr)
 
-- **CLI:** `orca`. Al empezar, carga la guía de esa versión con `orca skills get orchestration`.
-- **Arranque:** primero `orca orchestration run-create --environment local --objective "<meta>"`. Después, por tarea:
-  `orca orchestration worker-start --environment local --run <run> --spec-file <spec.md> --task-title "<n>: <título>" --worktree current --agent claude --model <modelo> --effort <nivel>`
+- **CLI:** `hc` (herdr-core; no es `herdr`, que es la TUI). Al empezar, carga el manual con `hc --skill`, y con `herdr-app --skill` si vas a mover paneles. No uses las skills `orchestration` ni `orca-cli`: son de Orca.
+- **Arranque:** un comando por tarea. El id del espacio sale de `herdr-app ls`; sin la etiqueta `herdr.space`, el agente queda oculto en la app.
+  `hc run --bg --name <nombre> --cwd <repo> --label herdr.space=<id> -- claude "<spec>" --model <modelo> --effort <nivel>`
 - **Escalamiento** (nunca por debajo de Sonnet 5.5):
 
   | Complejidad | Modelo | `--effort` |
@@ -34,21 +34,22 @@ ERP en la nube para boutiques y restaurantes: una app Next.js 16 y una base de S
   | Concurrencia, consistencia de datos, store global, dinero o seguridad en SQL | `claude-opus-5-5` | `high` |
 
   Si un worker falla o duda, repite la tarea un nivel arriba.
-- **Paralelo:** hasta 4 workers a la vez, arrancados desde un solo comando de shell (`&` y `wait`). Cada worker tiene archivos propios. Si dos tareas tocan el mismo archivo o la misma función, las hace un solo worker o van en orden.
-- **Worktree:** usa `--worktree current` mientras haya trabajo sin commit: un worktree nuevo sale de la rama base y no lo ve.
-- **El spec de cada worker lleva:**
+- **Paralelo:** hasta 4 agentes a la vez. Cada uno tiene archivos propios. Si dos tareas tocan el mismo archivo o la misma función, las hace un solo agente o van en orden.
+- **Worktree:** usa el repo actual mientras haya trabajo sin commit: un worktree nuevo sale de la rama base y no lo ve.
+- **El spec de cada agente lleva:**
   - las skills que debe invocar: `ponytail:ponytail`, `caveman`, `surgical-patch`, `superpowers:test-driven-development` y `superpowers:verification-before-completion`, más `migration` si toca SQL;
   - el bug con `archivo:línea` y el arreglo esperado;
-  - los archivos que puede editar y los que editan otros workers al mismo tiempo;
-  - la prohibición de `git commit`, `stash`, `checkout`, `reset` y `restore` y de revertir cambios ajenos;
+  - los archivos que puede editar y los que editan otros agentes al mismo tiempo;
+  - la prohibición de `git commit`, `stash`, `checkout`, `reset` y `restore`, de revertir cambios ajenos y de lanzar más agentes;
   - los comandos con binarios locales;
   - la evidencia que debe entregar: prueba que falla y luego pasa, vitest completo, `tsc` y `eslint`;
-  - una línea final `Placement: this machine (local), the user named it.`
+  - cómo avisar al terminar o atorarse: `hc send <id del coordinador> "<resultado>"` (tu id está en `$HC_TERMINAL_ID`).
 - **El coordinador:**
-  - termina su turno tras arrancar los workers; Orca lo despierta;
-  - lee los avisos con `orca orchestration check --run <run> --terminal <term>`;
-  - revisa el diff de cada worker antes de reportar;
-  - vuelve a correr pruebas solo si hay huecos o contradicciones.
+  - espera con `hc wait --children all`, una sola espera por llamada, sin `sleep` ni bucles;
+  - lee la salida con `hc read <nombre> --lines 100`; un agente en `blocked` pide permiso o respuesta: pregunta al usuario;
+  - revisa el diff de cada agente antes de reportar;
+  - vuelve a correr pruebas solo si hay huecos o contradicciones;
+  - al aceptar el trabajo, cierra solo sus agentes: `hc kill <nombre>` y `hc rm <nombre>`. Los hijos también se cierran cuando termina la sesión del coordinador.
 
 ## Ambiente
 
@@ -71,7 +72,7 @@ ERP en la nube para boutiques y restaurantes: una app Next.js 16 y una base de S
   - "QA Restaurante": 6 mesas, plato "QA Taco", pedido viejo `A-1`.
   - "QA Boutique": producto "QA Blusa" a $175, nivel "QA Mayoreo 30%", venta `V-1001`.
   - Código de invitación del restaurante `W57VV67G`; de la boutique `PQ3VHPTF`.
-- **Navegador de Orca:** `orca tab create --url … --profile <id>`; hay perfiles aislados `qa-dueno`, `qa-mesero` y `qa-vendedor`. El `next dev` del usuario ya corre en el puerto 3000 de este worktree.
+- **Navegador:** Herdr no trae uno. Para verificar pantallas usa Claude in Chrome (skill `claude-in-chrome`) o `playwright-core`, que ya es dependencia. Si el `next dev` del usuario ya corre en el puerto 3000, reúsalo.
 - **Supabase local:** si existe, el contenedor es `supabase_db_clotinghluiggi`. Nunca corras `supabase db reset` ni otra operación que borre datos sin permiso explícito; usa `supabase migration up --local`.
 - **Next.js 16.4.5:** esta versión trae cambios que rompen APIs, convenciones y estructura respecto a lo que conoces. Lee la guía en `node_modules/next/dist/docs/` antes de escribir código y respeta los avisos de deprecación. El middleware vive en `src/proxy.ts`.
 - **`AGENTS.md`:** `next dev` lo crea o lo borra según su opción de reglas para agentes. En este proyecto está apagada y el archivo no existe: no lo restaures.
@@ -218,6 +219,11 @@ Run de Orca `run_347eda1667a3`. Todo se fusionó a `main` el 2026-12-08: el PR #
 - Una función `stable` dentro de una subconsulta cuyo resultado no se usa NO se ejecuta: Postgres la quita. Para probar una función de validación, llámala directo en el `select`.
 
 Se decidió no tocar el tope de 30 pedidos cada 10 min por IP, que comparte la red Wi-Fi del local: ya estaba documentado como `shortcut:` y la carga actual no lo cruza.
+
+### 2026-12-16
+
+- **Orca reemplazada por Herdr:** lo pidió el usuario. Cambian las reglas de orquestación y de navegador; las entradas anteriores que citan Orca son historia. Vigente. Archivo: `CLAUDE.md`.
+- **Costos en $0 al cobrar o cambiar el estado de un pedido:** `add_payment` y `set_order_status` devuelven la fila de `orders`, sin costos, y el store la aplicaba sin conservar los cargados. `applyOrderRow` los conserva en las RPC y en los eventos en vivo. ARREGLADO. Archivos: `src/lib/store.ts`, `src/lib/store.test.ts`.
 
 ### Atajos conocidos (`shortcut:` en el código)
 
