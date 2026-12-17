@@ -18,6 +18,8 @@ import { MAX_QTY, minPicks, priceLine, type ModifierGroup, type PickedOption } f
 import { CallWaiter } from "./call-waiter";
 import { addLine, cartCount, cartTotal, lineTotal, readSaved, setQty, toOrderItems, writeSaved, type CartLine, type Saved } from "./cart";
 import { BackButton, bigButton, ChoiceRow, Mark, Screen, Unavailable } from "./frame";
+import { MenuHero } from "./hero";
+import { MenuTheme } from "./menu-theme";
 
 type Item = TableMenu["categories"][number]["items"][number];
 type View = { v: "bienvenida" } | { v: "menu" } | { v: "producto"; item: Item } | { v: "carrito" } | { v: "pago" };
@@ -65,7 +67,12 @@ export function MenuApp({ token }: { token: string }) {
       />
     );
   }
-  return <Flow token={token} menu={data.menu} saved={data.saved} />;
+  return (
+    <>
+      <MenuTheme palette={data.menu.design?.palette ?? null} />
+      <Flow token={token} menu={data.menu} saved={data.saved} />
+    </>
+  );
 }
 
 function Flow({ token, menu, saved }: { token: string; menu: TableMenu; saved: Saved }) {
@@ -112,12 +119,7 @@ function Flow({ token, menu, saved }: { token: string; menu: TableMenu; saved: S
         }
       >
         <div className="flex flex-1 flex-col items-center justify-center gap-5 pt-6 text-center">
-          <Mark name={menu.business.name} logoUrl={menu.business.logoUrl} className="size-20 text-2xl" />
-          <div>
-            <div className="text-sm text-muted-foreground">Bienvenido a</div>
-            <h1 className="font-display text-4xl font-bold">{menu.business.name}</h1>
-            {menu.business.welcome && <p className="mt-2 text-sm text-muted-foreground">{menu.business.welcome}</p>}
-          </div>
+          <MenuHero name={menu.business.name} logoUrl={menu.business.logoUrl} welcome={menu.business.welcome} cover={menu.design?.cover ?? null} />
           <Badge variant="outline" className="h-8 px-3 text-sm">{menu.table.name}{menu.table.area ? ` · ${menu.table.area}` : ""}</Badge>
           <Card className="w-full gap-3 p-5 text-left">
             <form id="bienvenida" onSubmit={(e) => { e.preventDefault(); if (name.trim()) go("menu"); }} className="flex flex-col gap-2">
@@ -215,7 +217,16 @@ function Flow({ token, menu, saved }: { token: string; menu: TableMenu; saved: S
   );
 }
 
-function MenuList({ menu, top, foot, onPick }: { menu: TableMenu; top: ReactNode; foot: ReactNode; onPick: (item: Item) => void }) {
+/** Lista del menú con buscador y categorías; la usan la mesa y la carta pública (`readOnly`, sin etiqueta de agregar). */
+export function MenuList({ menu, top, foot, intro, onPick, readOnly }: {
+  menu: Pick<TableMenu, "categories">;
+  top: ReactNode;
+  foot?: ReactNode;
+  /** Se pinta antes del buscador (portada de la carta pública). */
+  intro?: ReactNode;
+  onPick: (item: Item) => void;
+  readOnly?: boolean;
+}) {
   const [catId, setCatId] = useState(menu.categories[0]?.id);
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
@@ -226,6 +237,7 @@ function MenuList({ menu, top, foot, onPick }: { menu: TableMenu; top: ReactNode
 
   return (
     <Screen top={top} foot={foot}>
+      {intro}
       <Input type="search" aria-label="Buscar en el menú" placeholder="Buscar en el menú" className="h-11" value={q} onChange={(e) => setQ(e.target.value)} />
       <div role="group" aria-label="Categorías">
         {/* Con búsqueda activa ninguna categoría queda marcada. */}
@@ -250,7 +262,7 @@ function MenuList({ menu, top, foot, onPick }: { menu: TableMenu; top: ReactNode
                   {i.description && <span className="line-clamp-2 text-xs text-muted-foreground">{i.description}</span>}
                   <span className="mt-1 block text-sm font-semibold text-gold tabular-nums">{mxnCents(i.price)}</span>
                 </span>
-                <Badge variant="secondary" className="h-6 shrink-0">{i.modifiers.length ? "Elegir" : "Agregar"}</Badge>
+                {!readOnly && <Badge variant="secondary" className="h-6 shrink-0">{i.modifiers.length ? "Elegir" : "Agregar"}</Badge>}
               </button>
             </li>
           ))}
@@ -260,10 +272,10 @@ function MenuList({ menu, top, foot, onPick }: { menu: TableMenu; top: ReactNode
   );
 }
 
-function Thumb({ item, className }: { item: Item; className: string }) {
+export function Thumb({ item, className }: { item: Item; className: string }) {
   return item.photo ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={item.photo} alt="" className={`${className} shrink-0 rounded-xl object-cover`} />
+    <img src={item.photo} alt="" loading="lazy" decoding="async" className={`${className} shrink-0 rounded-xl object-cover`} />
   ) : (
     <span aria-hidden className={`${className} grid shrink-0 place-items-center rounded-xl bg-muted font-display text-lg font-semibold text-muted-foreground`}>{item.name.charAt(0).toUpperCase()}</span>
   );

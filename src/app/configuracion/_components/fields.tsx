@@ -73,7 +73,7 @@ export function SaveBar({
         dirty && <p className="text-xs text-gold">Tienes cambios sin guardar.</p>
       )}
       <div>
-        <Button className="h-9" disabled={!dirty || saving} onClick={onSave}>
+        <Button className="h-9" disabled={!dirty || saving || errors.length > 0} onClick={onSave}>
           {saving ? <Loader2 className="animate-spin" /> : <Save />} Guardar cambios
         </Button>
       </div>

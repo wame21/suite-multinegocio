@@ -1,6 +1,7 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
 import { newId } from "@/lib/utils";
+import type { Palette } from "./menu-palette";
 import type { ModifierGroup, PickedOption, PricedOption } from "./restaurant-pricing";
 
 export type { ModifierGroup, ModifierOption, PickedOption, PricedOption } from "./restaurant-pricing";
@@ -90,6 +91,12 @@ export interface TableOrder {
   cancelledAt: string | null;
 }
 
+/** Diseño del menú del comensal: portada y paleta propias; `null` en cada campo = el tema de la app. */
+export interface MenuDesign {
+  cover: string | null;
+  palette: Palette | null;
+}
+
 export interface RestaurantSettings {
   /** Un mesero lleva la terminal a la mesa; si está apagado, la tarjeta se paga en caja. */
   cardAtTable: boolean;
@@ -98,6 +105,7 @@ export interface RestaurantSettings {
   folioPrefix: string;
   /** Mensaje de bienvenida del menú público (hasta 200 caracteres). */
   welcome?: string;
+  design?: MenuDesign;
 }
 
 // ---------------------------------------------------------------------------
@@ -236,6 +244,11 @@ export async function saveCategory(c: Pick<MenuCategory, "name" | "sort"> & { id
   return toCategory(must(await q.select().single()));
 }
 
+/** Guarda el orden de categorías o de platillos (ids en el orden nuevo); la base rechaza ids de otro negocio. */
+export async function setMenuOrder(kind: "categorias" | "platillos", ids: string[]): Promise<void> {
+  must(await supabase().rpc("set_menu_order", { p_kind: kind, p_ids: ids }));
+}
+
 /** Guarda el platillo y, si se da, su costo (que solo ve el dueño). */
 export async function saveMenuItem(item: Omit<MenuItem, "id"> & { id?: string }, cost?: number): Promise<MenuItem> {
   const sb = supabase();
@@ -263,6 +276,7 @@ export interface TableMenu {
   table: { name: string; area: string };
   cardAtTable: boolean;
   methods: PayMethod[];
+  design: MenuDesign;
   categories: { id: string; name: string; items: Omit<MenuItem, "categoryId" | "available" | "sort">[] }[];
 }
 
@@ -287,6 +301,8 @@ export interface PublicOrderStatus {
   transferNotified: boolean;
   table: string;
   business: string;
+  logoUrl: string | null;
+  design: MenuDesign;
   /** Solo en pedidos por transferencia. */
   transfer: RestaurantSettings["transfer"] | null;
   createdAt: string;
@@ -319,6 +335,14 @@ export async function callWaiter(token: string, reason: CallReason | null, note:
 /** Menú de la mesa del QR; `null` si el QR no es válido, la mesa está inactiva o el restaurante no opera. */
 export async function fetchTableMenu(token: string): Promise<TableMenu | null> {
   return must(await supabase().rpc("table_menu", { p_token: token }));
+}
+
+/** Carta pública (`/carta/[token]`): el menú del restaurante sin mesa, solo para ver. */
+export type CartaMenu = Pick<TableMenu, "business" | "categories" | "design">;
+
+/** Carta por el token del negocio; `null` si el token no existe, es de una boutique o el restaurante no opera. */
+export async function fetchCarta(token: string): Promise<CartaMenu | null> {
+  return must(await supabase().rpc("public_menu", { p_token: token }));
 }
 
 /** Estado de un pedido por su token de seguimiento; `null` si no existe. Se consulta cada 5 s. */

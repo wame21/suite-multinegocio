@@ -1,0 +1,11 @@
+[
+  { "platillo": "Chilaquiles", "archivo": "chilaquiles.jpg", "autor": "Mary West", "pagina": "https://unsplash.com/photos/1j8h-qIlbAw" },
+  { "platillo": "Hot cakes", "archivo": "hot-cakes.jpg", "autor": "Yulia Khlebnikova", "pagina": "https://unsplash.com/photos/man-pouring-maple-syrup-on-piled-of-pancake-t_XM5pTc6wc" },
+  { "platillo": "Capuchino", "archivo": "capuchino.jpg", "autor": "Daniel Lincoln", "pagina": "https://unsplash.com/photos/a-cappuccino-with-a-latte-art-on-it-4MCJpRp_xbw" },
+  { "platillo": "Latte de vainilla", "archivo": "latte.jpg", "autor": "Matt Hoffman", "pagina": "https://unsplash.com/photos/macro-photography-of-latte-in-drinking-glass-xLQBjknwmzU" },
+  { "platillo": "Chocolate caliente", "archivo": "chocolate.jpg", "autor": "Giancarlo Duarte", "pagina": "https://unsplash.com/photos/RtHw0PWCLhw" },
+  { "platillo": "Frappé de moka", "archivo": "frappe.jpg", "autor": "", "pagina": "https://unsplash.com/photos/frappe-on-drinking-glass-2nPJ23U92IA" },
+  { "platillo": "Limonada", "archivo": "limonada.jpg", "autor": "Francesca Hotchin", "pagina": "https://unsplash.com/photos/lime-juice-on-drinking-glass-beside-sliced-limes-p5EiqkBYIEE" },
+  { "platillo": "Jugo de naranja", "archivo": "jugo.jpg", "autor": "Mateusz Feliksik", "pagina": "https://unsplash.com/photos/orange-juice-in-clear-drinking-glass-TmOGarNOGFs" },
+  { "platillo": "portada", "archivo": "portada.jpg", "autor": "", "pagina": "https://unsplash.com/photos/cooked-food-on-table-nn5wnPYYIdI" }
+]
