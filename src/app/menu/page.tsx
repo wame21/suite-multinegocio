@@ -1,10 +1,12 @@
 "use client";
 
-import { Pencil, Plus } from "lucide-react";
+import { ExternalLink, Palette, Pencil, Plus } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { EmptyState, PageHeader } from "@/components/erp";
 import { useReveal } from "@/components/reveal";
+import { cartaUrl } from "@/components/restaurante/qr";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { boxStyle, slidingIndicator, useActiveBox } from "@/components/ui/tabs";
 import { mxnCents } from "@/lib/format";
 import { getMenuItemCosts, listMenu, saveCategory, saveMenuItem, type MenuCategory, type MenuItem } from "@/lib/restaurant";
-import { errorMessage } from "@/lib/store";
+import { errorMessage, useErp } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { ItemEditor } from "./_components/item-editor";
 
@@ -24,6 +26,7 @@ export default function MenuPage() {
   const [editing, setEditing] = useState<MenuItem | "new" | null>(null);
   const [catDialog, setCatDialog] = useState<MenuCategory | "new" | null>(null);
   const reveal = useReveal<HTMLDivElement>(80);
+  const token = useErp((s) => s.business?.catalogToken);
 
   const load = useCallback(
     () =>
@@ -54,7 +57,13 @@ export default function MenuPage() {
       <PageHeader
         title="Menú"
         description="Lo que tus comensales ven al escanear el QR. Los cambios se publican al guardar."
-        actions={<Button disabled={!cat} onClick={() => setEditing("new")}><Plus /> Nuevo producto</Button>}
+        actions={
+          <>
+            <Button variant="outline" asChild><Link href="/menu/diseno"><Palette /> Diseño del menú</Link></Button>
+            {token && <Button variant="outline" asChild><a href={cartaUrl(token)} target="_blank" rel="noopener"><ExternalLink /> Ver mi menú</a></Button>}
+            <Button disabled={!cat} onClick={() => setEditing("new")}><Plus /> Nuevo producto</Button>
+          </>
+        }
       />
       <div className="rise-stagger grid gap-4 lg:grid-cols-[16rem_1fr]" {...reveal}>
         <CategoryList>

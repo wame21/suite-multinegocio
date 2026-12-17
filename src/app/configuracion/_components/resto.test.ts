@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateMenuPublico, validatePagos } from "./resto";
+import { validateAppColor, validatePagos } from "./resto";
 
 const base = { methods: ["efectivo", "tarjeta"] as ("efectivo" | "tarjeta" | "transferencia")[], transfer: { bank: "", holder: "", clabe: "" }, folioPrefix: "A" };
 
@@ -21,10 +21,10 @@ describe("validatePagos", () => {
   });
 });
 
-describe("validateMenuPublico", () => {
-  it("mensaje hasta 200 y color hex de 6 dígitos", () => {
-    expect(validateMenuPublico("x".repeat(200), "#b8892b")).toEqual([]);
-    expect(validateMenuPublico("x".repeat(201), null)).toHaveLength(1);
-    expect(validateMenuPublico("", "rojo")).toHaveLength(1);
+describe("validateAppColor", () => {
+  it("acepta hex de 6 dígitos o ninguno, rechaza otra cosa", () => {
+    expect(validateAppColor("#b8892b")).toEqual([]);
+    expect(validateAppColor(null)).toEqual([]);
+    expect(validateAppColor("rojo")).toHaveLength(1);
   });
 });

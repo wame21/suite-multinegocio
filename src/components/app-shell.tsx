@@ -22,6 +22,7 @@ import { useTheme } from "next-themes";
 import { Collapsible } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandLockup, BrandMark } from "@/components/brand";
+import { isPublicPath } from "@/components/comensal/public-path";
 import { PaymentInfo } from "@/components/payment-info";
 import { ScreenSkeleton, SidebarSkeleton } from "@/components/screen-skeleton";
 import { Button } from "@/components/ui/button";
@@ -30,37 +31,22 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { canOpen, homeFor, navFor, pathMatches } from "@/lib/access";
 import { KIND_LABEL } from "@/lib/constants";
 import { mxn } from "@/lib/format";
+import { onColor, parseHex, toHex } from "@/lib/menu-palette";
 import { amountDue, dueLabel, graceNotice, isBlocked, needsPayment, STATE_LABELS } from "@/lib/membership";
 import { ALL_TABLES, errorMessage, tablesFor, useBusinessName, useErp, useWholesaleEnabled } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-/** Rutas que se muestran sin el menú lateral ni la carga de datos. */
-const BARE_PATHS = ["/login", "/admin"];
-/** Cuenta del dueño (/negocios), menú público del comensal (/m/...) y catálogo público (/c/...) tienen su propio marco. */
-const isBare = (pathname: string) =>
-  BARE_PATHS.includes(pathname) || pathname === "/negocios" || pathname.startsWith("/negocios/") || pathname.startsWith("/m/") || pathname.startsWith("/c/");
+/**
+ * Rutas que se muestran sin el menú lateral ni la carga de datos: las públicas (misma lista que el proxy, para que una
+ * ruta pública nueva no quede atrapada en el login), el admin y la cuenta del dueño (/negocios), que tienen su propio marco.
+ */
+export const isBare = (pathname: string) =>
+  isPublicPath(pathname) || pathname === "/admin" || pathname === "/negocios" || pathname.startsWith("/negocios/");
 
 const ROLE_NAME: Record<string, string> = { vendedor: "Vendedor", encargado: "Encargado", mesero: "Mesero", cajero: "Cajero", cocina: "Cocina" };
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-
-function parseHex(hex: string): [number, number, number] {
-  const h = hex.length === 4 ? [...hex.slice(1)].map((c) => c + c).join("") : hex.slice(1);
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
-}
-
-const toHex = (rgb: number[]) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
-
-/** Texto oscuro o claro, el que más contraste dé sobre el color de fondo. */
-function onColor(rgb: number[]) {
-  const [r, g, b] = rgb.map((v) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return lum > 0.179 ? "oklch(0.14 0.006 75)" : "oklch(0.98 0 0)";
-}
 
 const ACCENT_VARS = ["--gold", "--gold-foreground", "--ring", "--sidebar-primary", "--sidebar-primary-foreground", "--sidebar-ring", "--primary", "--primary-foreground"];
 

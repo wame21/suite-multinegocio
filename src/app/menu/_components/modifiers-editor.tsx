@@ -80,7 +80,7 @@ export function ModifiersEditor({
             {g.opciones.map((o, k) => (
               <div key={o.id} className="grid grid-cols-[1fr_6rem_4.5rem_2rem] items-center gap-2">
                 <Input aria-label="Nombre de la opción" value={o.nombre} maxLength={40} onChange={(e) => patchOption(i, k, { nombre: e.target.value })} />
-                <Input aria-label="Precio extra" type="number" min={0} step="0.5" value={o.precio_extra} onChange={(e) => patchOption(i, k, { precio_extra: Number(e.target.value) })} />
+                <Input aria-label="Precio extra" type="number" min={0} placeholder="0" className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" value={o.precio_extra || ""} onChange={(e) => patchOption(i, k, { precio_extra: Number(e.target.value) })} />
                 <Switch aria-label="Disponible" checked={o.disponible} onCheckedChange={(v) => patchOption(i, k, { disponible: v })} />
                 <Button size="icon" variant="ghost" aria-label="Quitar opción" onClick={() => patch(i, { opciones: g.opciones.filter((_, j) => j !== k) })}><X /></Button>
               </div>

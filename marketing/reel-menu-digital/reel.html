@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Reel · menú digital</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Las fuentes de la app (Syne para títulos, Manrope para texto), para que el reel y el producto se vean como lo mismo. -->
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Syne:wght@700;800&display=block" rel="stylesheet">
+<style>
+  :root { --bg: #15100c; --crema: #fff7ed; --naranja: #ea580c; --naranja-claro: #fb923c; --tinta: #1c1917; --rojo: #dc2626; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--bg); }
+  body { font-family: Manrope, sans-serif; color: var(--crema); }
+  #lienzo { position: relative; width: 1080px; height: 1920px; overflow: hidden;
+    background: radial-gradient(1100px 900px at 50% 40%, #2b1b10 0%, var(--bg) 62%); }
+  .escena { position: absolute; inset: 0; opacity: 0; }
+
+  /* Texto principal: arriba, dentro de la zona segura (x 60–940, y 220–1500). */
+  .texto { position: absolute; left: 70px; width: 860px; top: 236px; font: 800 60px/1.08 Syne, sans-serif;
+    letter-spacing: -0.01em; text-wrap: balance; }
+  .texto::after { content: ""; display: block; width: 96px; height: 10px; margin-top: 22px; border-radius: 5px; background: var(--naranja); }
+
+  /* Celular: pantalla de 434 px de ancho = captura de 390 px css × 1.113; termina en y 1466, arriba de la franja que tapa Instagram. */
+  .cel { position: absolute; left: 300px; top: 500px; width: 460px; height: 965px; padding: 13px; border-radius: 68px;
+    background: #0b0807; box-shadow: 0 50px 140px rgba(0,0,0,.65), inset 0 0 0 3px #3b2a1f; }
+  .cel .pantalla { position: relative; width: 434px; height: 939px; border-radius: 55px; overflow: hidden; background: var(--crema); }
+  .cel .pantalla > img, .cel .pantalla > .capa { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .cel.chico { transform-origin: 0 0; }
+
+  /* Tablet: recortes de las capturas de la dueña (sin la barra lateral). */
+  .tab { position: absolute; left: 61px; top: 500px; width: 958px; padding: 12px; border-radius: 42px; background: #0b0807;
+    box-shadow: 0 50px 140px rgba(0,0,0,.65), inset 0 0 0 3px #3b2a1f; }
+  .tab .pantalla { position: relative; width: 934px; height: 700px; border-radius: 30px; overflow: hidden; background: #1b1715; }
+  .recorte { position: absolute; inset: 0; opacity: 0; overflow: hidden; }
+  .recorte .zoom { position: absolute; inset: 0; }
+  .recorte img { position: absolute; }
+
+  .toque { position: absolute; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; opacity: 0;
+    border: 7px solid var(--naranja); background: rgba(234, 88, 12, .25); box-shadow: 0 0 0 10px rgba(234, 88, 12, .15); }
+  .aro { position: absolute; border: 8px solid var(--naranja); border-radius: 28px; opacity: 0; box-shadow: 0 0 40px rgba(234,88,12,.6); }
+
+  /* Escena 1: comandas de papel y meseros llamados de todos lados. */
+  .comanda { position: absolute; width: 300px; padding: 26px 26px 34px; background: #fbf3e4; color: var(--tinta); border-radius: 6px;
+    font: 700 30px/1.25 Manrope, sans-serif; box-shadow: 0 18px 40px rgba(0,0,0,.45); opacity: 0; }
+  .comanda h4 { font: 800 34px Syne, sans-serif; margin-bottom: 12px; }
+  .comanda p { position: relative; color: #3f3a36; }
+  .comanda p.mal::after { content: ""; position: absolute; left: -6px; right: -6px; top: 52%; height: 6px; background: var(--rojo); transform: rotate(-4deg); border-radius: 3px; }
+  .comanda .tache { position: absolute; right: 18px; top: 12px; font: 800 86px/1 Syne, sans-serif; color: var(--rojo); opacity: .9; }
+  .globo { position: absolute; padding: 18px 30px; border-radius: 34px; background: var(--crema); color: var(--tinta);
+    font: 800 40px Manrope, sans-serif; box-shadow: 0 16px 36px rgba(0,0,0,.4); opacity: 0; white-space: nowrap; }
+
+  /* Escena 2: tarjeta de mesa con QR decorativo (no se puede escanear: es un patrón con semilla, sin datos). */
+  .tarjeta { position: absolute; left: 290px; top: 560px; width: 500px; padding: 40px; border-radius: 34px; background: var(--crema);
+    color: var(--tinta); text-align: center; box-shadow: 0 40px 100px rgba(0,0,0,.55); }
+  .tarjeta h3 { font: 800 56px Syne, sans-serif; }
+  .tarjeta p { font: 700 32px Manrope, sans-serif; color: #57534e; margin: 8px 0 26px; }
+  .tarjeta svg, .camara svg { width: 100%; height: auto; display: block; }
+  .camara { background: #0e0c0b; display: flex; align-items: center; justify-content: center; }
+  .camara .visor { position: relative; width: 330px; padding: 22px; background: #fff; border-radius: 12px; }
+  .camara .esquina { position: absolute; width: 70px; height: 70px; border: 9px solid #fff; }
+  .camara .linea { position: absolute; left: 10px; right: 10px; height: 6px; background: var(--naranja); box-shadow: 0 0 24px var(--naranja); }
+  .destello { position: absolute; inset: 0; background: #fff; opacity: 0; }
+
+  /* Escena 6: aviso de llamada. Escena 5: aviso de pedido nuevo. */
+  .aviso { position: absolute; left: 50%; top: 24px; width: 560px; margin-left: -280px; padding: 20px 28px; border-radius: 26px;
+    background: var(--naranja); color: #fff; font: 800 34px Manrope, sans-serif; text-align: center; opacity: 0;
+    box-shadow: 0 18px 40px rgba(0,0,0,.45); }
+
+  /* Escena 7: marcos genéricos de perfil y de mapa (sin logos ni marcas de terceros). */
+  .ficha { position: absolute; left: 70px; width: 560px; padding: 34px; border-radius: 34px; background: #fffaf3; color: var(--tinta);
+    box-shadow: 0 30px 80px rgba(0,0,0,.5); opacity: 0; }
+  .ficha .fila { display: flex; align-items: center; gap: 22px; }
+  .ficha .avatar { flex: none; width: 110px; height: 110px; border-radius: 50%; background: var(--naranja); color: #fff;
+    display: grid; place-items: center; font: 800 42px Syne, sans-serif; box-shadow: 0 0 0 6px #fff, 0 0 0 10px var(--naranja-claro); }
+  .ficha b { display: block; font: 800 40px Syne, sans-serif; }
+  .ficha small { display: block; font: 700 26px Manrope, sans-serif; color: #78716c; margin-top: 4px; }
+  .ficha .enlace { display: inline-flex; align-items: center; gap: 12px; margin-top: 26px; padding: 16px 26px; border-radius: 999px;
+    background: #fde7d4; color: #9a3412; font: 800 30px Manrope, sans-serif; }
+  .ficha .mapa { height: 190px; margin: -34px -34px 26px; border-radius: 34px 34px 0 0; position: relative; overflow: hidden;
+    background: repeating-linear-gradient(35deg, #efe6d8 0 26px, #e6dccb 26px 30px), #efe6d8; }
+  .ficha .mapa::before { content: ""; position: absolute; left: -10%; right: -10%; top: 46%; height: 30px; background: #fff; transform: rotate(-8deg); }
+  .ficha .pin { position: absolute; left: 50%; top: 40px; width: 74px; height: 74px; margin-left: -37px; border-radius: 50% 50% 50% 0;
+    background: var(--naranja); transform: rotate(-45deg); box-shadow: 0 10px 20px rgba(0,0,0,.3); }
+  .ficha .pin::after { content: ""; position: absolute; inset: 22px; border-radius: 50%; background: #fff; }
+
+  /* Escena 9: cierre. Centrado en la zona segura (centro x = 500). */
+  .cierre { position: absolute; left: 60px; width: 880px; text-align: center; }
+  .cta { top: 560px; font: 800 96px/1.02 Syne, sans-serif; color: var(--naranja-claro); text-wrap: balance; }
+  .cta2 { top: 900px; font: 800 54px/1.2 Manrope, sans-serif; color: var(--crema); }
+  .cta2 b { color: #fff; background: var(--naranja); padding: 2px 18px; border-radius: 14px; }
+  .marca { top: 1170px; display: flex; align-items: center; justify-content: center; gap: 22px; }
+  .marca .sello { flex: none; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; font: 800 36px Syne, sans-serif;
+    color: var(--naranja-claro); background: rgba(234,88,12,.18); box-shadow: inset 0 0 0 3px rgba(234,88,12,.5); }
+  .marca span { white-space: nowrap; font: 800 36px Syne, sans-serif; text-transform: uppercase; letter-spacing: .08em; }
+
+  .guia { position: absolute; left: 60px; top: 220px; width: 880px; height: 1280px; outline: 4px dashed #22d3ee; z-index: 99; pointer-events: none; }
+</style>
+<script src="textos.js"></script>
+</head>
+<body>
+<div id="lienzo"></div>
+<script>
+// Toda la línea de tiempo es Web Animations medida desde t = 0, con una sola animación por elemento: así ir(t) fija
+// cualquier cuadro sin depender del reloj, y una animación posterior nunca tapa con su "fill" a una anterior.
+const T = Math.max(...ESCENAS.map((e) => e.hasta));
+const CAP = "out/capturas/";
+const lienzo = document.getElementById("lienzo");
+const escena = (id) => ESCENAS.find((e) => e.id === id);
+const el = (tag, cls, padre, html = "") => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  n.innerHTML = html;
+  padre.appendChild(n);
+  return n;
+};
+const EASE = "cubic-bezier(.2,.8,.2,1)";
+
+// Una animación con pasos en segundos absolutos: [[t, {props}], ...]. Antes del primero y después del último se queda quieta.
+function ruta(n, pasos, easing = EASE) {
+  // Offsets en orden aunque la suma de tiempos tenga error de punto flotante (1.35 + 0.3 > 1.65).
+  let prev = 0;
+  const frames = pasos.map(([t, v]) => ({ ...v, offset: (prev = Math.min(1, Math.max(prev, t / T))), easing }));
+  if (frames[0].offset > 0) frames.unshift({ ...pasos[0][1], offset: 0 });
+  if (frames.at(-1).offset < 1) frames.push({ ...pasos.at(-1)[1], offset: 1 });
+  n.animate(frames, { duration: T * 1000, fill: "both" });
+}
+// Visible de `desde` a `hasta`. Fuera (escenas y pantallas): se funde antes y después, para que no haya cuadros vacíos.
+// Dentro (textos): se funde dentro de la ventana, para que dos textos seguidos no se encimen.
+function ventana(n, desde, hasta, { f = 0.25, dentro = false } = {}) {
+  const a = desde <= 0 ? 1 : 0, b = hasta >= T ? 1 : 0;
+  const [i0, i1, o0, o1] = dentro ? [desde, desde + f, hasta - f, hasta] : [desde - f, desde, hasta, hasta + f];
+  ruta(n, [[0, { opacity: a }], [i0, { opacity: a }], [i1, { opacity: 1 }], [o0, { opacity: 1 }], [o1, { opacity: b }]], "linear");
+}
+function toque(padre, x, y, t) {
+  const n = el("div", "toque", padre);
+  Object.assign(n.style, { left: `${x}px`, top: `${y}px` });
+  ruta(n, [[t - 0.05, { opacity: 0, transform: "scale(.4)" }], [t + 0.1, { opacity: 1, transform: "scale(.85)" }], [t + 0.5, { opacity: 0, transform: "scale(1.5)" }]]);
+}
+function aro(padre, [x, y, w, h], desde, hasta) {
+  const n = el("div", "aro", padre);
+  Object.assign(n.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+  ruta(n, [[desde, { opacity: 0, transform: "scale(1.08)" }], [desde + 0.3, { opacity: 1, transform: "scale(1)" }],
+    [hasta - 0.3, { opacity: 1, transform: "scale(1)" }], [hasta, { opacity: 0, transform: "scale(1)" }]]);
+}
+// Textos de una escena: entran desde abajo y se funden dentro de su ventana.
+function textos(sc, e, cls = "texto") {
+  for (const t of e.textos) {
+    const n = el("div", cls, sc);
+    n.dataset.texto = t.texto;
+    n.textContent = t.texto;
+    ventana(n, t.desde, t.hasta, { f: 0.15, dentro: true });
+  }
+}
+function nuevaEscena(id) {
+  const e = escena(id);
+  const sc = el("section", "escena", lienzo);
+  sc.dataset.escena = id;
+  ventana(sc, e.desde, e.hasta);
+  return [sc, e];
+}
+
+// Celular: x, y en px css de la captura (390 × 844); la pantalla los escala ×1.113.
+const K = 434 / 390;
+function celular(sc, estilo = {}) {
+  const c = el("div", "cel", sc);
+  Object.assign(c.style, estilo);
+  return el("div", "pantalla", c);
+}
+function pantalla(p, archivo, desde, hasta) {
+  const img = el("img", "", p);
+  img.src = CAP + archivo;
+  ventana(img, desde, hasta, { f: 0.2 });
+  return img;
+}
+
+// Recortes de las capturas de la dueña (2560 × 1600 a 2x) en px de la captura: [x, y, ancho]; el alto sale de la tablet.
+const RECORTES = {
+  caja: [600, 60, 1900],
+  cocina: [570, 200, 1310],
+  salon: [580, 40, 1900],
+  finanzas: [560, 20, 1980],
+  reportes: [560, 20, 1980],
+};
+const TAB_W = 934, TAB_H = 700;
+function tablet(sc) {
+  const t = el("div", "tab", sc);
+  return el("div", "pantalla", t);
+}
+// Devuelve el contenedor del recorte y la función que lleva px de la captura a px de la pantalla.
+function recorte(p, nombre, desde, hasta) {
+  const [x, y, w] = RECORTES[nombre];
+  const k = TAB_W / w;
+  const r = el("div", "recorte", p);
+  const z = el("div", "zoom", r);
+  const img = el("img", "", z);
+  img.src = `${CAP}${nombre}.png`;
+  Object.assign(img.style, { width: `${2560 * k}px`, left: `${-x * k}px`, top: `${-y * k}px` });
+  ventana(r, desde, hasta, { f: 0.2 });
+  return [z, (px, py) => [(px - x) * k, (py - y) * k], k];
+}
+
+// QR decorativo con semilla: 3 marcos de esquina y módulos al azar. No codifica nada.
+function qr() {
+  const N = 25;
+  let s = 7;
+  const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const finder = (x, y) => (x < 7 && y < 7) || (x >= N - 7 && y < 7) || (x < 7 && y >= N - 7);
+  let r = "";
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (finder(x, y) || (finder(x - 1, y) && x === 7) || (finder(x, y - 1) && y === 7)) continue;
+    if (rnd() < 0.48) r += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  for (const [x, y] of [[0, 0], [N - 7, 0], [0, N - 7]]) {
+    r += `<rect x="${x + 0.5}" y="${y + 0.5}" width="6" height="6" fill="none" stroke="#1c1917" stroke-width="1"/><rect x="${x + 2}" y="${y + 2}" width="3" height="3"/>`;
+  }
+  return `<svg viewBox="-1 -1 ${N + 2} ${N + 2}" shape-rendering="crispEdges"><rect x="-1" y="-1" width="${N + 2}" height="${N + 2}" fill="#fff"/><g fill="#1c1917">${r}</g></svg>`;
+}
+
+// ---------- 1. Gancho: meseros saturados y comandas mal tomadas ----------
+{
+  const [sc, e] = nuevaEscena("gancho");
+  textos(sc, e);
+  const globos = [["¡Joven!", 90, 560, 0.25], ["¿Y mi orden?", 520, 690, 0.55], ["¡Mesero!", 150, 860, 0.85], ["¡La cuenta!", 560, 1010, 1.1], ["¿Me trae otra?", 120, 1170, 1.35]];
+  for (const [txt, x, y, t] of globos) {
+    const g = el("div", "globo", sc, txt);
+    Object.assign(g.style, { left: `${x}px`, top: `${y}px` });
+    ruta(g, [[t, { opacity: 0, transform: "scale(.5) translateY(30px)" }], [t + 0.2, { opacity: 1, transform: "scale(1.05)" }], [t + 0.3, { opacity: 1, transform: "scale(1)" }],
+      [1.65, { opacity: 1, transform: "scale(1)" }], [1.85, { opacity: 0, transform: "scale(.9)" }]]);
+  }
+  const comandas = [
+    ["Mesa 3", ["2 tacos", "<p class='mal'>sin cebolla</p>", "1 agua"], 150, 640, -9, 1.8],
+    ["Mesa 7", ["<p class='mal'>3 enchiladas</p>", "1 café"], 560, 700, 7, 2.05],
+    ["Mesa 5", ["1 sopa", "<p class='mal'>2 refrescos</p>"], 330, 930, -3, 2.3],
+  ];
+  for (const [mesa, lineas, x, y, rot, t] of comandas) {
+    const c = el("div", "comanda", sc, `<h4>${mesa}</h4>${lineas.map((l) => (l.startsWith("<") ? l : `<p>${l}</p>`)).join("")}<div class="tache">✕</div>`);
+    Object.assign(c.style, { left: `${x}px`, top: `${y}px` });
+    ruta(c, [[t, { opacity: 0, transform: `translateY(-260px) rotate(${rot * 3}deg)` }], [t + 0.35, { opacity: 1, transform: `translateY(0) rotate(${rot}deg)` }],
+      [3.5, { opacity: 1, transform: `translateY(0) rotate(${rot}deg)` }]], "cubic-bezier(.3,1.4,.5,1)");
+  }
+}
+
+// ---------- 2. QR en la mesa: el celular lo escanea ----------
+{
+  const [sc, e] = nuevaEscena("qr");
+  textos(sc, e);
+  const tarjeta = el("div", "tarjeta", sc, `<h3>Mesa 4</h3><p>Escanea y pide desde aquí</p>${qr()}`);
+  ruta(tarjeta, [[3.4, { transform: "translateY(120px) scale(.92)", opacity: 0 }], [3.9, { transform: "none", opacity: 1 }],
+    [4.4, { transform: "none", opacity: 1 }], [4.9, { transform: "translate(-120px, 260px) scale(.55) rotate(-8deg)", opacity: 0 }]]);
+  const p = celular(sc);
+  ruta(p.parentElement, [[4.3, { transform: "translateY(1500px)" }], [4.9, { transform: "none" }]]);
+  const cam = el("div", "capa camara", p, `<div class="visor">${qr()}</div>`);
+  ventana(cam, 4.3, 5.75, { f: 0.1 });
+  const visor = cam.querySelector(".visor");
+  for (const [l, t, b] of [[-28, -28, "border-right:0;border-bottom:0"], [null, -28, "border-left:0;border-bottom:0"], [-28, null, "border-right:0;border-top:0"], [null, null, "border-left:0;border-top:0"]]) {
+    const q = el("div", "esquina", visor);
+    q.style.cssText += `${l === null ? "right:-28px" : "left:-28px"};${t === null ? "bottom:-28px" : "top:-28px"};${b}`;
+  }
+  const linea = el("div", "linea", visor);
+  ruta(linea, [[4.9, { top: "10px" }], [5.35, { top: "360px" }], [5.75, { top: "10px" }]], "ease-in-out");
+  pantalla(p, "m-bienvenida.png", 5.9, 6.5);
+  const flash = el("div", "destello", p);
+  ruta(flash, [[5.7, { opacity: 0 }], [5.8, { opacity: 1 }], [6.05, { opacity: 0 }]], "linear");
+}
+
+// ---------- 3. Menú con fotos: elegir, personalizar y enviar ----------
+{
+  const [sc, e] = nuevaEscena("menu");
+  textos(sc, e);
+  const p = celular(sc);
+  pantalla(p, "m-bienvenida.png", 6.5, 7.9);
+  toque(p, 195 * K, 806 * K, 7.55);
+  pantalla(p, "m-menu-1.png", 7.9, 8.8);
+  pantalla(p, "m-menu-2.png", 8.8, 9.6);
+  toque(p, 160 * K, 167 * K, 9.25);
+  pantalla(p, "m-platillo.png", 9.6, 11.6);
+  toque(p, 120 * K, 405 * K, 10.15);
+  toque(p, 195 * K, 808 * K, 11.25);
+  pantalla(p, "m-carrito.png", 11.6, 13.5);
+  toque(p, 195 * K, 808 * K, 12.95);
+}
+
+// ---------- 4. Seguimiento en vivo ----------
+{
+  const [sc, e] = nuevaEscena("seguimiento");
+  textos(sc, e);
+  const p = celular(sc);
+  pantalla(p, "m-seguimiento-pagado.png", 13.5, 15);
+  pantalla(p, "m-seguimiento-preparando.png", 15, 16.5);
+  aro(p, [10, 300 * K, 414, 215 * K], 15.1, 16.5);
+}
+
+// ---------- 5. Caja y cocina al instante ----------
+{
+  const [sc, e] = nuevaEscena("cocina");
+  textos(sc, e);
+  const p = tablet(sc);
+  const [zc, ac] = recorte(p, "caja", 16.5, 18.6);
+  // "Confirmar pago y enviar a cocina" en la captura de la caja.
+  toque(zc, ...ac(2184, 918), 18.15);
+  const [z, a] = recorte(p, "cocina", 18.6, 21.5);
+  // Acerca la tarjeta del pedido de la Mesa 4 (610–1214 × 315–763 en la captura) desde su borde izquierdo, para no cortarla.
+  const [cx, cy] = a(610, 540);
+  z.style.transformOrigin = `${cx}px ${cy}px`;
+  ruta(z, [[18.6, { transform: "scale(1)" }], [19.3, { transform: "scale(1)" }], [20.6, { transform: "scale(1.35)" }]]);
+  const aviso = el("div", "aviso", p, "Nuevo pedido · Mesa 4");
+  ruta(aviso, [[18.7, { opacity: 0, transform: "translateY(-120px)" }], [19, { opacity: 1, transform: "none" }], [20.2, { opacity: 1, transform: "none" }], [20.5, { opacity: 0, transform: "translateY(-40px)" }]]);
+}
+
+// ---------- 6. El comensal llama al mesero y la mesa se ilumina ----------
+{
+  const [sc, e] = nuevaEscena("mesero");
+  textos(sc, e);
+  const p = tablet(sc);
+  const [z, a, k] = recorte(p, "salon", 21.5, 25.5);
+  const [mx, my] = a(705, 837);
+  aro(z, [mx - 14, my - 14, 222 * k + 28, 218 * k + 28], 22.6, 25.5);
+  z.style.transformOrigin = `${mx}px ${my}px`;
+  ruta(z, [[21.5, { transform: "scale(1)" }], [22.4, { transform: "scale(1)" }], [24, { transform: "scale(1.25)" }]]);
+  const cel = celular(sc, { left: "640px", top: "900px", transform: "scale(.58)" }).parentElement;
+  cel.classList.add("chico");
+  ruta(cel, [[21.4, { transform: "translateY(500px) scale(.58)" }], [21.9, { transform: "scale(.58)" }]]);
+  pantalla(cel.firstChild, "m-llamar.png", 21.5, 25.5);
+}
+
+// ---------- 7. La carta en redes y mapas ----------
+{
+  const [sc, e] = nuevaEscena("carta");
+  textos(sc, e);
+  const perfil = el("div", "ficha", sc, `<div class="fila"><div class="avatar">TM</div><div><b>Terraza Marea</b><small>Café y desayunos · Guadalajara</small></div></div><div class="enlace">🔗 Ver menú</div>`);
+  perfil.style.top = "540px";
+  ruta(perfil, [[25.4, { opacity: 0, transform: "translateY(60px)" }], [25.8, { opacity: 1, transform: "none" }]]);
+  const mapa = el("div", "ficha", sc, `<div class="mapa"><div class="pin"></div></div><b>Terraza Marea</b><small>Av. Chapultepec 215</small><div class="enlace">🔗 Ver menú</div>`);
+  mapa.style.top = "960px";
+  ruta(mapa, [[25.6, { opacity: 0, transform: "translateY(60px)" }], [26, { opacity: 1, transform: "none" }]]);
+  toque(perfil, 150, 205, 26.3);
+  const cel = celular(sc, { left: "650px", top: "560px", transform: "scale(.72)" }).parentElement;
+  cel.classList.add("chico");
+  ruta(cel, [[26.4, { transform: "translateX(500px) scale(.72)" }], [26.9, { transform: "scale(.72)" }]]);
+  pantalla(cel.firstChild, "carta.png", 26.5, 28.5);
+}
+
+// ---------- 8. El extra: caja, finanzas y reportes ----------
+{
+  const [sc, e] = nuevaEscena("erp");
+  textos(sc, e);
+  const p = tablet(sc);
+  recorte(p, "caja", 28.5, 29.5);
+  recorte(p, "finanzas", 29.5, 30.5);
+  recorte(p, "reportes", 30.5, 31.5);
+}
+
+// ---------- 9. Cierre: pide tu demo ----------
+{
+  const [sc, e] = nuevaEscena("cta");
+  const [t1, t2] = e.textos;
+  const a = el("div", "cierre cta", sc, t1.texto);
+  a.dataset.texto = t1.texto;
+  ruta(a, [[t1.desde, { opacity: 0, transform: "scale(.9)" }], [t1.desde + 0.35, { opacity: 1, transform: "scale(1)" }]]);
+  const b = el("div", "cierre cta2", sc, t2.texto.replace("DEMO", "<b>DEMO</b>"));
+  b.dataset.texto = t2.texto;
+  ruta(b, [[t2.desde, { opacity: 0, transform: "translateY(30px)" }], [t2.desde + 0.35, { opacity: 1, transform: "none" }]]);
+  const m = el("div", "cierre marca", sc, `<div class="sello">SU</div><span>${e.marca}</span>`);
+  ruta(m, [[32.6, { opacity: 0 }], [33, { opacity: 1 }]]);
+}
+
+if (new URLSearchParams(location.search).has("guias")) el("div", "guia", document.body);
+
+function ir(t) {
+  for (const a of document.getAnimations()) {
+    a.pause();
+    a.currentTime = t * 1000;
+  }
+}
+ir(0);
+const listo = Promise.all([
+  document.fonts.load("800 68px Syne"),
+  document.fonts.load("800 40px Manrope"),
+  document.fonts.load("700 30px Manrope"),
+  ...[...document.images].map((i) => i.decode()),
+]).then(() => document.fonts.ready).then(() => {
+  if (!document.fonts.check("800 68px Syne")) throw new Error("no cargó Syne");
+});
+window.reel = { duracion: T, fps: 30, ir, listo };
+</script>
+</body>
+</html>

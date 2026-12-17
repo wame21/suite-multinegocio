@@ -57,3 +57,6 @@ supabase/*
 # Generados localmente (graphify y deno check)
 graphify-out/
 deno.lock
+
+# Salida del reel (cuadros, capturas, MP4)
+/marketing/reel-menu-digital/out/

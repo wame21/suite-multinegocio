@@ -26,7 +26,7 @@ const SECTIONS = [
 const RESTO_SECTIONS = [
   { value: "negocio", label: "Negocio", Section: RestoNegocioSection },
   { value: "pagos", label: "Pagos", Section: RestoPagosSection },
-  { value: "menu", label: "Menú público", Section: RestoMenuSection },
+  { value: "menu", label: "Color y menú", Section: RestoMenuSection },
   { value: "membresia", label: "Membresía", Section: MembresiaSection },
 ];
 

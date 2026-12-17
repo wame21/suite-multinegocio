@@ -6,8 +6,6 @@ export const METHOD_INFO: Record<PayMethod, { label: string; hint: string }> = {
   transferencia: { label: "Transferencia", hint: "Mostramos tus datos bancarios al comensal" },
 };
 
-export const WELCOME_MAX = 200;
-
 /** Errores de la pestaña Pagos; vacío si se puede guardar. */
 export function validatePagos(s: Pick<RestaurantSettings, "methods" | "transfer" | "folioPrefix">): string[] {
   const errors: string[] = [];
@@ -20,9 +18,6 @@ export function validatePagos(s: Pick<RestaurantSettings, "methods" | "transfer"
   return errors;
 }
 
-export function validateMenuPublico(welcome: string, accent: string | null): string[] {
-  const errors: string[] = [];
-  if (welcome.length > WELCOME_MAX) errors.push(`El mensaje admite hasta ${WELCOME_MAX} caracteres`);
-  if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) errors.push("El color debe ser un color válido");
-  return errors;
+export function validateAppColor(accent: string | null): string[] {
+  return accent && !/^#[0-9a-f]{6}$/i.test(accent) ? ["El color debe ser un color válido"] : [];
 }

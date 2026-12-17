@@ -7,6 +7,9 @@ import { cn } from "@/lib/utils";
 /** Dirección que abre el comensal al escanear: `{origen de la app}/m/{qr_token}`. */
 export const tableUrl = (token: string) => `${window.location.origin}/m/${token}`;
 
+/** Carta pública del restaurante, solo para ver: `{origen}/carta/{catalog_token}`. */
+export const cartaUrl = (token: string) => `${window.location.origin}/carta/${token}`;
+
 const qrOptions = { margin: 1, errorCorrectionLevel: "M" } as const;
 
 export function QrImage({ token, label, className }: { token: string; label: string; className?: string }) {
