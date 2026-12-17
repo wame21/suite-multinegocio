@@ -57,16 +57,16 @@ ERP en la nube para boutiques y restaurantes: una app Next.js 16 y una base de S
 - **Pruebas sin pnpm:** `pnpm` no está en el PATH de las herramientas. Usa `./node_modules/.bin/vitest run`, `./node_modules/.bin/tsc --noEmit` y `./node_modules/.bin/eslint <archivos>`. A 2026-12-16 hay 777 pruebas, y `tsc` y `eslint` pasan limpios.
 - **`DATABASE.sql`:** `sh scripts/database-sql.sh` (lo mismo que `pnpm db:sql`) REESCRIBE `supabase/DATABASE.sql`. Córrelo solo después de cambiar una migración, y revisa con `git diff` que solo cambió lo esperado.
 - **Sin Docker** (2026-12-08): no hay Supabase local, así que aquí no corren `db:test`, `db:flows`, `smoke` ni las pruebas SQL de `scripts/*.sql`. No instales Docker sin preguntar.
-- **Supabase de pruebas en la nube:** ref `orpjptxcrdajekhvmezj`; `.env.local` apunta ahí y la CLI ya está enlazada.
-  - Antes de `db push`, corre `migration list --linked` y `db push --linked --dry-run`.
-  - `supabase db query --linked "<sql>"` corre SQL. Para cambiar datos de prueba usa `begin … rollback`.
+- **Supabase en la nube = PRODUCCIÓN** (lo confirmó el usuario el 2026-12-16): proyecto `Suite-ERP`, ref `orpjptxcrdajekhvmezj`; `.env.local` apunta ahí. No hay base de pruebas: lo que se corra o se guarde desde `next dev` queda en producción.
+  - `db push` y `functions deploy` solo con permiso explícito. Antes de `db push`, corre `migration list --linked` y `db push --linked --dry-run`.
+  - `supabase db query --linked "<sql>"` corre SQL. Toda escritura de prueba va dentro de `begin … rollback`; nunca fuera sin permiso.
   - Las funciones se despliegan sin Docker con `functions deploy <fn> --no-verify-jwt --use-api --project-ref orpjptxcrdajekhvmezj`.
   - El auto mode NO permite leer la llave `service_role`; no lo intentes por otra vía.
 - **Correos en esa nube:**
   - El registro pide confirmar el correo.
   - El SMTP de Supabase permite muy pocos correos por hora ("Se alcanzó el límite de correos de registro").
   - Rechaza `example.com`: las cuentas QA usan `@mailinator.com` y se confirman abriendo el buzón público en el navegador.
-- **Datos QA** (ver `scratchpad` de la sesión para la contraseña):
+- **Datos QA** (las dos cuentas están bloqueadas desde el 2026-12-16; no las desbloquees sin permiso):
   - Dueña `qa-dueno-1208@mailinator.com`.
   - Vendedor `qa-vendedor-1208@mailinator.com` en QA Boutique (sucursal Principal), con su cliente "QA Cliente Mayorista" y la cotización `COT-0001`.
   - "QA Restaurante": 6 mesas, plato "QA Taco", pedido viejo `A-1`.
@@ -331,6 +331,8 @@ Diseño en `docs/superpowers/specs/2026-12-09-diseno-del-menu-design.md`; plan e
 
 - **Orca reemplazada por Herdr:** lo pidió el usuario. Cambian las reglas de orquestación y de navegador; las entradas anteriores que citan Orca son historia. Vigente. Archivo: `CLAUDE.md`.
 - **Costos en $0 al cobrar o cambiar el estado de un pedido:** `add_payment` y `set_order_status` devuelven la fila de `orders`, sin costos, y el store la aplicaba sin conservar los cargados. `applyOrderRow` los conserva en las RPC y en los eventos en vivo. ARREGLADO. Archivos: `src/lib/store.ts`, `src/lib/store.test.ts`.
+- **`Suite-ERP` es producción:** las notas anteriores que dicen "nube de pruebas" se refieren a él. A esta fecha tiene aplicadas las 28 migraciones del repo y las 4 Edge Functions al día. `ERP_Practicas` es otro proyecto, con otro esquema: no le apliques estas migraciones. Vigente.
+- **Cuentas QA en producción:** `qa-dueno-1208` y `qa-vendedor-1208` usan buzones públicos de Mailinator y este repo es público. BLOQUEADAS con `auth.users.banned_until` y sin sesiones (se deshace poniéndolo en `null`); no se borró nada. PENDIENTE: cambiar los códigos de invitación QA.
 
 ### Atajos conocidos (`shortcut:` en el código)
 
@@ -347,9 +349,6 @@ Diseño en `docs/superpowers/specs/2026-12-09-diseno-del-menu-design.md`; plan e
 - El cron de `catalogo-pdf` de punta a punta: hace falta el secreto `CATALOG_CRON_SECRET`.
 - Las 3 pruebas SQL de `scripts/` y `db:test` / `db:flows` con los cambios de esta rama: piden Supabase local o la llave `service_role`.
 - Las pruebas que faltan del punto 6.
-- Producción: aplicar `20261207000100`, `20261208000100` y `20261208000200` (o hacer `repair` si ya se aplicaron a mano) y desplegar `catalogo-pdf`, en ese orden.
-- Producción: aplicar `20261209000100` antes de desplegar la app que trae `/carta` y la subida de fotos, porque la app nueva llama a `public_menu` y usa el bucket `platillos`.
 - La prueba en el navegador de la subida de fotos con la dueña QA (ver la entrada del 2026-12-09).
-- Producción: aplicar `20261209000200`. Puede ir antes del deploy: la app vieja ignora `design`, y la nueva tolera que no llegue.
 - La prueba en el navegador del panel "Diseño del menú" con la sesión de la dueña QA. Las pantallas del comensal con paleta ya se verificaron (ver la entrada del 2026-12-09).
 - Las partes de la auditoría que no se leyeron a fondo: pantallas de boutique (POS, inventario, pedidos, mayoreo), admin, login, la app del catálogo, `metrics.ts` y `scripts/`.
